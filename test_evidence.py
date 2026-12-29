@@ -25,6 +25,31 @@ class TrialEvidence(unittest.TestCase):
 
         self.assertEqual((DOCS / "RelayFlow.html").read_text(encoding="utf8"), render())
 
+    def test_edge_evidence(self):
+        proof = json.loads(
+            (Path(__file__).parent / "docs/edge-results.json").read_text()
+        )
+        self.assertEqual(proof["stack_status"], "DELETE_COMPLETE")
+        self.assertEqual(proof["receiver"], "simulated")
+        self.assertEqual(proof["region"], "ap-south-1")
+        self.assertEqual(proof["github"], {"ping": 200, "push": 202})
+        self.assertEqual(proof["https"], [202, 200, 401])
+        self.assertEqual(proof["alarm"], ["OK", "ALARM", "OK"])
+        observations = proof["observations"]
+        self.assertEqual(len(observations), 8)
+        times = [item["at"] for item in observations]
+        self.assertEqual(times, sorted(times))
+        for action, field in [("CloudWatch", "alarm"), ("HTTPS", "https")]:
+            self.assertEqual(
+                [o["value"] for o in observations if o["action"] == action],
+                proof[field],
+            )
+        for event, code in proof["github"].items():
+            self.assertIn(
+                ("GitHub " + event, code),
+                [(o["action"], o["value"]) for o in observations],
+            )
+
     def test_benchmark(self):
         report = json.loads(
             (Path(__file__).parent / "docs/cloud-benchmark.json").read_text()

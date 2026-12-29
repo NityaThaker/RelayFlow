@@ -4,6 +4,10 @@
 
 A payment provider may retry a request when the response is lost. I wanted the order service to recover independently without sending a second confirmation email. RelayFlow stores a signed payment and its destination jobs in one DynamoDB transaction. Streams and SQS move those jobs to workers. Each delivery has its own history, and an operator can replay just the failed destination.
 
+## What did the live webhook prove?
+
+GitHub reached API Gateway and received 202 for a signed test push. I checked duplicate handling separately by sending the same signed payload twice. Then I deliberately broke the signature. The rejection returned 401 and the API-wide 4xx alarm fired. The alarm returned to OK once the error aged out. That transition alone cannot prove availability because missing data counts as healthy in this lab. The [recorded checks](edge.md) explain what each result proves.
+
 ## Two-minute demo
 
 1. Launch the local dashboard. Explain that it uses SQLite and a controlled clock so the audience can repeat the failure without cloud access.

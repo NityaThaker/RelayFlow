@@ -20,6 +20,9 @@ with sync_playwright() as pw:
         page.on("request", lambda r: requests.append(r.url))
         page.goto(source, timeout=30000)
         expect(page.locator("#bench b")).to_have_count(2)
+        expect(page.locator("#edgeChecks tr")).to_have_count(8)
+        expect(page.locator("#edgeChecks")).to_contain_text("GitHub push")
+        expect(page.locator("#edgeChecks tr").last).to_contain_text("OK")
         action = page.locator("#advance")
         for attempt in range(1, 4):
             action.click()

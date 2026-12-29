@@ -82,7 +82,8 @@ def exercise(session):
         return status
 
     def wait_for(state):
-        end = time.monotonic() + 360
+        # In Mumbai the alarm stayed active for five minutes after detection.
+        end = time.monotonic() + (600 if state == "OK" else 360)
         while time.monotonic() < end:
             if alarm()["StateValue"] == state:
                 record("CloudWatch", state)

@@ -1,0 +1,61 @@
+{
+  "region": "ap-south-1",
+  "github": {
+    "ping": 200,
+    "push": 202
+  },
+  "https": [
+    202,
+    200,
+    401
+  ],
+  "alarm": [
+    "OK",
+    "ALARM",
+    "OK"
+  ],
+  "receiver": "simulated",
+  "observations": [
+    {
+      "at": "2026-12-29T16:28:32.093583+00:00",
+      "action": "CloudWatch",
+      "value": "OK"
+    },
+    {
+      "at": "2026-12-29T16:28:34.524898+00:00",
+      "action": "HTTPS",
+      "value": 202
+    },
+    {
+      "at": "2026-12-29T16:28:34.905681+00:00",
+      "action": "HTTPS",
+      "value": 200
+    },
+    {
+      "at": "2026-12-29T16:28:41.926454+00:00",
+      "action": "GitHub ping",
+      "value": 200
+    },
+    {
+      "at": "2026-12-29T16:28:47.568136+00:00",
+      "action": "GitHub push",
+      "value": 202
+    },
+    {
+      "at": "2026-12-29T16:28:48.481798+00:00",
+      "action": "HTTPS",
+      "value": 401
+    },
+    {
+      "at": "2026-12-29T16:30:20.449813+00:00",
+      "action": "CloudWatch",
+      "value": "ALARM"
+    },
+    {
+      "at": "2026-12-29T16:35:23.763292+00:00",
+      "action": "CloudWatch",
+      "value": "OK"
+    }
+  ],
+  "stack_status": "DELETE_COMPLETE"
+}

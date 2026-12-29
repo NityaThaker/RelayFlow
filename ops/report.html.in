@@ -72,13 +72,17 @@ select{font:inherit;padding:7px;border:1px solid #a7bdc9;border-radius:7px;backg
 <section><h2>Why the replay was safe</h2><p style="margin-top:12px">A DynamoDB transaction saved the event and both jobs together. DynamoDB Streams triggered dispatch to SQS. A worker tracked each destination separately.</p><p style="margin-top:12px">Replay kept the delivery ID and advanced the job generation. A second replay request was refused. Real receivers still need to deduplicate that ID.</p></section></div>
 <section><div class="row"><h2>AWS ingestion benchmark</h2><aside>3 concurrent clients</aside></div>
 <div id="bench"></div><p class="note">Client-observed p95 for signed synthetic GitHub push payloads invoked directly through Lambda. Each group has 30 samples. One warm-up is excluded. Delivery runs asynchronously.</p></section>
+<section><div class="row"><h2>GitHub webhook over HTTPS</h2><aside id="edgeDate"></aside></div>
+<p class="note">In a separate Mumbai trial, GitHub sent a ping and a test push to API Gateway. A deliberately invalid signature then triggered the CloudWatch 4xx alarm. Times show when the test runner observed each result.</p>
+<table><thead><tr><th>UTC</th><th>Check</th><th>Result</th></tr></thead><tbody id="edgeChecks"></tbody></table>
+<p class="note">The downstream receiver was simulated. The webhook, signing key and temporary runtime were removed.</p></section>
 <details><summary id="cleanup">CloudFormation resource history</summary>
 <p class="note">The first teardown hit an IAM permission error on two event source mappings. After the policy update, standard cleanup completed. Times below are UTC. The separate administrator access stack is outside this trial.</p>
 <table><thead><tr><th>Logical name</th><th>Created</th><th>Deleted</th></tr></thead><tbody id="resources"></tbody></table></details>
-<footer>Recorded AWS observations · Simulated delivery codes · One recovery trial and a separate ingestion benchmark · No network connection required</footer>
+<footer>Recorded AWS observations · Simulated delivery codes · Recovery, ingestion and webhook trials · No network connection required</footer>
 </main>
 <script>
-const [trial,events,benchmark]=__EVIDENCE__
+const [trial,events,benchmark,edge]=__EVIDENCE__
 const byId=id=>document.getElementById(id)
 for (const [key,label] of [['unique','New events'],['duplicates','Duplicate events']]){
  const item=document.createElement('div'), value=document.createElement('b')
@@ -131,6 +135,11 @@ function select(i){
  }
 }
 select(4)
+byId('edgeDate').textContent=edge.observations[0].at.slice(0,10)
+const probeNames={202:'Signed request',200:'Duplicate',401:'Invalid signature'}
+for(const {at,action,value} of edge.observations){
+ row('edgeChecks',[at.slice(11,19),action==='HTTPS'?probeNames[value]:action,value])
+}
 const names=events.filter(e=>e.status==='CREATE_COMPLETE'&&e.resource!=='relayflow-dev').map(e=>e.resource).sort()
 const stamp=(n,s)=>events.find(e=>e.resource===n&&e.status===s)?.at.slice(11,19)||'Pending'
 names.forEach(n=>row('resources',[n,stamp(n,'CREATE_COMPLETE'),stamp(n,'DELETE_COMPLETE')]))
