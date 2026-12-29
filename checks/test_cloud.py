@@ -25,6 +25,51 @@ RESOURCES = yaml.load(Path("template.yaml").read_text(), Loader=Template)["Resou
 PK = "job#shop#one#orders"
 
 
+class Monitoring(unittest.TestCase):
+    def test_dashboard_tracks_alarm_metrics(self):
+        dashboard = RESOURCES["Operations"]["Properties"]["DashboardBody"]
+        widgets = json.loads(dashboard)["widgets"]
+        expected = {
+            "Backlog": (300, 2),
+            "DeadAlarm": (0, 1),
+            "DeliveryAlarm": (0, 1),
+            "StreamLag": (120000, 2),
+        }
+        self.assertEqual(RESOURCES["Alerts"]["Type"], "AWS::SNS::Topic")
+        metrics = []
+        for name, (threshold, periods) in expected.items():
+            alarm = RESOURCES[name]["Properties"]
+            self.assertEqual(alarm["Threshold"], threshold)
+            self.assertEqual(alarm["EvaluationPeriods"], periods)
+            self.assertEqual(alarm["ComparisonOperator"], "GreaterThanThreshold")
+            self.assertEqual(alarm["Period"], 60)
+            self.assertEqual(alarm["AlarmActions"], ["Alerts"])
+            namespace = alarm["Namespace"]
+            if namespace == "AWS::StackName":
+                namespace = "${AWS::StackName}"
+            metric = [namespace, alarm["MetricName"]]
+            for dimension in alarm.get("Dimensions", []):
+                metric.extend([dimension["Name"], "${" + dimension["Value"] + "}"])
+            metrics.append(([metric], alarm["Statistic"], alarm["Period"]))
+        self.assertCountEqual(
+            metrics,
+            [
+                (p["metrics"], p["stat"], p["period"])
+                for p in (w["properties"] for w in widgets)
+            ],
+        )
+
+    def test_terminal_failure_filter(self):
+        props = RESOURCES["FailedDeliveries"]["Properties"]
+        self.assertEqual(props["LogGroupName"], "DeliverLogs")
+        self.assertEqual(props["FilterPattern"], '{ $.state = "dead" }')
+        (metric,) = props["MetricTransformations"]
+        alarm = RESOURCES["DeliveryAlarm"]["Properties"]
+        self.assertEqual(metric["MetricNamespace"], alarm["Namespace"])
+        self.assertEqual(metric["MetricName"], alarm["MetricName"])
+        self.assertEqual(metric["MetricValue"], "1")
+
+
 class Cloud(unittest.TestCase):
     def setUp(self):
         self.enterContext(
@@ -153,7 +198,10 @@ class Cloud(unittest.TestCase):
             result["batchItemFailures"], [{"itemIdentifier": item["messageId"]}]
         )
         self.assertFalse(app.process(item["body"], self.now + 120))
-        self.assertTrue(app.process(item["body"], self.now + 240))
+        with patch("builtins.print") as output:
+            self.assertTrue(app.process(item["body"], self.now + 240))
+        log = json.loads(output.call_args.args[0])
+        self.assertEqual((log["state"], log["attempt"], log["code"]), ("dead", 3, 503))
         self.assertEqual(app.get(PK)["state"], "dead")
         args = dict(tenant="shop", id="one", target="orders")
         ctx = SimpleNamespace(aws_request_id="offline")

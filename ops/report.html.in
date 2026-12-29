@@ -2,7 +2,8 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>RelayFlow | Private AWS recovery trial</title>
+<title>RelayFlow | AWS webhook delivery and recovery · Nitya Thaker</title>
+<meta name="description" content="Simulate a failed order, replay a single delivery and inspect recorded AWS Lambda, GitHub webhook and CloudWatch results from Mumbai.">
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#142839;background:#f6f7f5;font:16px/1.5 "Segoe UI",sans-serif}
@@ -48,6 +49,12 @@ select{font:inherit;padding:7px;border:1px solid #a7bdc9;border-radius:7px;backg
 #bench{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
 #bench b{font-size:25px;color:#08725c;display:block}
 @media(max-width:720px){#lab .track{grid-template-columns:1fr}#bench{grid-template-columns:1fr}}
+#path{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;margin:20px 0 16px}
+#path button{position:relative;padding:12px 10px}
+#path button:not(:last-child)::after{content:"→";color:#08725c;position:absolute;left:calc(100% + 3px);top:34%}
+#decision{border-left:3px solid #168a75;padding-left:14px}
+#decision p{margin-top:4px}
+@media(max-width:780px){#path{grid-template-columns:1fr;gap:7px}#path button small{display:inline-block;margin:0 14px 0 0}#path button:not(:last-child)::after{content:none}}
 </style></head>
 <body><header><div><b><span>⇄</span>RelayFlow</b><small>AWS · Mumbai · 29 Dec 2026</small><a href="https://github.com/NityaThaker/RelayFlow">Source on GitHub ↗</a></div></header>
 <main><div class="label">Nitya Thaker &nbsp; / &nbsp; Serverless architecture</div>
@@ -70,6 +77,11 @@ select{font:inherit;padding:7px;border:1px solid #a7bdc9;border-radius:7px;backg
 <p class="note">Select a milestone to inspect the evidence. Times are observations from the test runner, including polling. Each column represents one milestone, regardless of elapsed time.</p></section>
 <div class="duo"><section><h2>Signed event checks</h2><table><thead><tr><th>Input</th><th>Handler response</th></tr></thead><tbody id="cases"></tbody></table><p class="note">Lambda was invoked directly with IAM credentials. No public endpoint was exposed.</p></section>
 <section><h2>Why the replay was safe</h2><p style="margin-top:12px">A DynamoDB transaction saved the event and both jobs together. DynamoDB Streams triggered dispatch to SQS. A worker tracked each destination separately.</p><p style="margin-top:12px">Replay kept the delivery ID and advanced the job generation. A second replay request was refused. Real receivers still need to deduplicate that ID.</p></section></div>
+<section aria-labelledby="architecture"><div class="row"><h2 id="architecture">Trace a webhook through AWS</h2><a href="https://github.com/NityaThaker/RelayFlow/blob/main/docs/design.md">Architecture diagram ↗</a></div>
+<p class="note">Select a step to see what can fail and how RelayFlow responds. The HTTPS trial used this path with a simulated receiver.</p>
+<div id="path" role="group" aria-label="Webhook processing steps"></div>
+<div id="decision" aria-live="polite"><b id="question"></b><p id="answer"></p></div>
+</section>
 <section><div class="row"><h2>AWS ingestion benchmark</h2><aside>3 concurrent clients</aside></div>
 <div id="bench"></div><p class="note">Client-observed p95 for signed synthetic GitHub push payloads invoked directly through Lambda. Each group has 30 samples. One warm-up is excluded. Delivery runs asynchronously.</p></section>
 <section><div class="row"><h2>GitHub webhook over HTTPS</h2><aside id="edgeDate"></aside></div>
@@ -79,11 +91,32 @@ select{font:inherit;padding:7px;border:1px solid #a7bdc9;border-radius:7px;backg
 <details><summary id="cleanup">CloudFormation resource history</summary>
 <p class="note">The first teardown hit an IAM permission error on two event source mappings. After the policy update, standard cleanup completed. Times below are UTC. The separate administrator access stack is outside this trial.</p>
 <table><thead><tr><th>Logical name</th><th>Created</th><th>Deleted</th></tr></thead><tbody id="resources"></tbody></table></details>
-<footer>Recorded AWS observations · Simulated delivery codes · Recovery, ingestion and webhook trials · No network connection required</footer>
+<footer>Recorded AWS observations · Simulated delivery codes · Runs offline · <a href="https://github.com/NityaThaker/RelayFlow/blob/main/TESTING.md">Test guide ↗</a></footer>
 </main>
 <script>
 const [trial,events,benchmark,edge]=__EVIDENCE__
 const byId=id=>document.getElementById(id)
+const pathSteps=[
+ ['Receive','API Gateway','What reaches the application?','The trial exposed a throttled POST route. API Gateway forwarded the request to Lambda. CloudWatch counted client errors across the API, so an alarm alone could not identify an invalid signature.'],
+ ['Verify','Ingest Lambda','Can the sender be trusted?','Lambda reads the tenant secret from Parameter Store and verifies the signature against the original bytes. For GitHub it also checks the repository. A bad signature returns 401 before any delivery is queued.'],
+ ['Record','DynamoDB','When is it safe to return 202?','One transaction records the event and every destination job. If that write fails, the sender can retry. If only the response is lost, an identical retry returns 200 without creating another job.'],
+ ['Dispatch','Streams → SQS','What if the queue sees a message twice?','DynamoDB Streams triggers a dispatch Lambda. It sends the job key and generation to SQS before updating the job. A repeated message must pass the worker’s version and generation checks.'],
+ ['Recover','Delivery Lambda','How does email avoid a second send?','Each destination has its own job. After three 503s, orders stops retrying. Replay Lambda advances only the failed job’s generation. Email stays complete. Real receivers still need to deduplicate the delivery ID after ambiguous timeouts.']
+]
+function explain(index){
+ Array.from(byId('path').children).forEach((button,i)=>button.setAttribute('aria-pressed',String(index===i)))
+ byId('question').textContent=pathSteps[index][2]
+ byId('answer').textContent=pathSteps[index][3]
+}
+pathSteps.forEach(([verb,service],i)=>{
+ const button=document.createElement('button')
+ const step=document.createElement('small')
+ step.textContent=(i+1)+' · '+verb
+ button.append(step,service)
+ button.onclick=()=>explain(i)
+ byId('path').append(button)
+})
+explain(2)
 for (const [key,label] of [['unique','New events'],['duplicates','Duplicate events']]){
  const item=document.createElement('div'), value=document.createElement('b')
  value.textContent=benchmark[key].p95_ms+' ms'

@@ -1,12 +1,12 @@
 # RelayFlow
 
-[Try the interactive demo](https://nityathaker.github.io/RelayFlow/) · [View AWS benchmark samples](docs/cloud-benchmark.json) · [Check CI and Pages deployments](https://github.com/NityaThaker/RelayFlow/actions)
+[Try the interactive demo](https://nityathaker.github.io/RelayFlow/) · [Architecture](docs/design.md) · [Testing guide](TESTING.md) · [View AWS benchmark samples](docs/cloud-benchmark.json) · [Check CI and Pages deployments](https://github.com/NityaThaker/RelayFlow/actions)
 
 A signed payment arrives while the orders service is offline. Can email still succeed? Can an operator recover orders without sending email twice?
 
 **Live AWS result** · In Mumbai, a synthetic payment produced one successful email attempt and three failed orders attempts. Selective replay recovered orders without repeating email. [See the trial, timings and limits](docs/live-trial.md) or [read the interview walkthrough](docs/interview.md).
 
-**GitHub integration** · GitHub sent a ping (200) and a test push (202) to a temporary API Gateway endpoint. A separate invalid signature returned 401. CloudWatch moved from OK to ALARM and back to OK. [Inspect the eight observations](docs/edge-results.json) or [read the test limits](docs/edge.md). The receiver was simulated and the endpoint has been removed.
+**GitHub integration** · GitHub sent a ping (200) and a test push (202) to a temporary API Gateway endpoint. A separate invalid signature returned 401. CloudWatch moved from OK to ALARM and back to OK. [Inspect the eight observations](docs/edge-results.json) or [read the test limits](docs/edge.md). The receiver was simulated and the temporary API stage has been removed.
 
 **Explore the evidence** · Download [RelayFlow.html](docs/RelayFlow.html) and open it in a browser. Select each milestone and expand the cleanup section to see creation and deletion times for all 13 runtime resources. The report works offline.
 
@@ -34,6 +34,8 @@ The dashboard runs locally. The unit tests simulate AWS services. A separate pri
 
 ## Reproduce the checks
 
+The [testing guide](TESTING.md) maps each suite to its evidence, includes a two-minute walkthrough and lists the four monitoring alarms checked offline.
+
 For the standard library suite run `python -m unittest -v`. For a console walkthrough run `python demo.py`. The lab stores synthetic data in a temporary directory.
 
 For the complete offline checks on a new Windows machine, run these PowerShell commands in the project folder. The install step downloads open-source packages once. It does not access AWS.
@@ -45,7 +47,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe browser_check.py
 ```
 
-The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs eighteen local tests, seventeen cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
+The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs eighteen local tests, nineteen cloud packaging, monitoring and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
 
 ## Local architecture
 
@@ -75,7 +77,8 @@ The [trial runner](ops/trial.py) requires the development environment plus the l
 1. An administrator reviews [RelayFlowAccess.json](ops/RelayFlowAccess.json) and creates the **relayflow-access** stack in Mumbai. This grants the existing developer a managed policy and creates four named Lambda execution roles. A console upload may leave an S3 template object. Record its location.
 2. The developer rechecks the plan before a separate **relayflow-dev** trial using [PrivateLab.json](ops/PrivateLab.json). The runtime resources have fixed names. The developer can create and delete this stack, pass the four roles to Lambda, invoke ingress and replay, manage the synthetic signing parameter and read lab records. Infrastructure writes are restricted to CloudFormation. No IAM policy editing is granted.
 3. Use only synthetic data. The private variant substitutes a deterministic receiver for external HTTPS calls. The completed trial exercised IAM-authenticated Lambda invocation, DynamoDB Streams and SQS. It excludes API Gateway, public webhooks, external DNS, scheduled reconciliation and monitoring alarms.
-4. Cleanup order matters. Remove only the test parameter created by this run, delete the runtime stack and check completion, then have the administrator remove the access stack. Remove the uploaded template object and any empty dedicated bucket after checking for other content. The preflight and sign-in permissions are separate.
+4. After a run, remove only the signing parameter created for that run, delete the temporary runtime stack and verify deletion. For HTTPS trials, remove the temporary repository webhook first. The two administrator stacks can remain between runs. They retain IAM permissions and an HTTP API without a deployed stage. The static demo runs independently.
+5. If retiring the lab, an administrator can remove the edge access stack first and the original access stack second. Check for uploaded template objects in S3 and confirm ownership before removing them. The preflight and sign-in permissions are separate.
 
 Regenerate both artifacts with `python ops/build_lab.py` using the development environment. Tests check drift, resource types, IAM scope and the packaged replay path. The offline verifier does not deploy anything. The [CI workflow](.github/workflows/verify.yml) runs only in public repositories on a standard Linux runner. The verification job has read-only access. After a successful push to main, the Pages job publishes only the standalone HTML report. The workflow has no AWS credentials and cannot deploy AWS infrastructure.
 

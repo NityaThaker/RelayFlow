@@ -23,6 +23,14 @@ with sync_playwright() as pw:
         expect(page.locator("#edgeChecks tr")).to_have_count(8)
         expect(page.locator("#edgeChecks")).to_contain_text("GitHub push")
         expect(page.locator("#edgeChecks tr").last).to_contain_text("OK")
+        stages = page.locator("#path button")
+        expect(stages).to_have_count(5)
+        for i, result in enumerate(
+            ["throttled", "401", "transaction", "SQS", "Replay Lambda"]
+        ):
+            stages.nth(i).click()
+            expect(stages.nth(i)).to_have_attribute("aria-pressed", "true")
+            expect(page.locator("#answer")).to_contain_text(result)
         action = page.locator("#advance")
         for attempt in range(1, 4):
             action.click()
@@ -52,6 +60,9 @@ with sync_playwright() as pw:
             page.evaluate("window.scrollTo(0,0)")
             page.screenshot(path=".aws-sam/report-preview.png")
         page.set_viewport_size({"width": 360, "height": 790})
+        stages.nth(2).focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#question")).to_contain_text("202")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not errors, errors
         assert all(url.startswith(source) for url in requests), requests
