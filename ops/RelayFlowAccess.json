@@ -379,6 +379,25 @@
             {
               "Effect": "Allow",
               "Action": [
+                "lambda:GetEventSourceMapping",
+                "lambda:DeleteEventSourceMapping"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "ForAnyValue:StringEquals": {
+                  "aws:CalledVia": "cloudformation.amazonaws.com"
+                },
+                "Null": {
+                  "lambda:FunctionArn": "true"
+                },
+                "StringEquals": {
+                  "aws:RequestedRegion": "ap-south-1"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
                 "dynamodb:CreateTable",
                 "dynamodb:DescribeTable",
                 "dynamodb:DeleteTable",

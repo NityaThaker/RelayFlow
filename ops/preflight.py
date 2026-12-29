@@ -59,9 +59,9 @@ def check_plan(plan, now):
     balance = float(credits.get("amount", 0))
     if credits.get("unit") != "USD" or not math.isfinite(balance) or balance <= 0:
         raise RuntimeError("No confirmed positive USD credit balance")
-    end = datetime.fromisoformat(
-        plan["accountPlanExpirationDate"].replace("Z", "+00:00")
-    )
+    end = plan["accountPlanExpirationDate"]
+    if isinstance(end, str):
+        end = datetime.fromisoformat(end.replace("Z", "+00:00"))
     if end <= now:
         raise RuntimeError("Plan has expired")
     return f"Active Free plan, USD {balance:.2f} remaining, expires {end.date()}"

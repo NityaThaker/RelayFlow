@@ -15,6 +15,15 @@ class Preflight(unittest.TestCase):
             accountPlanExpirationDate="2099-06-29T00:00:00Z",
         )
 
+    def test_sdk_and_cli_expirations(self):
+        now = datetime.now(timezone.utc)
+        sdk = self.plan | {
+            "accountPlanExpirationDate": datetime(2099, 6, 29, tzinfo=timezone.utc)
+        }
+        self.assertEqual(
+            preflight.check_plan(sdk, now), preflight.check_plan(self.plan, now)
+        )
+
     def test_reject_unsafe_plans(self):
         for changes in [
             dict(accountPlanType="PAID"),

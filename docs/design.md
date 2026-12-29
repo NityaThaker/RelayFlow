@@ -56,6 +56,8 @@ Application failures have their own metric and alarm. An HTTP failure can be rec
 
 ## Measurement
 
+[Private AWS trial](live-trial.md) documents the cloud run separately from the local measurements.
+
 One Windows Python 3.13 run of `python benchmark.py` with four threads accepted 200 distinct events, recognized 200 duplicate submissions and produced 400 jobs. The first pass measured 67.36 accepted events per second, 13.51 ms median and 224.40 ms p95. Timings cover the local acceptance function including SQLite writes. They exclude HTTP, cloud services and downstream delivery. The second pass checks deduplication and is excluded from throughput. Results vary by disk and host load.
 
 ## Cost and remaining evidence
@@ -65,8 +67,8 @@ The local workflow provisions nothing. For 1,000 distinct events with two destin
 | Well-Architected pillar | Evidence and next validation |
 | --- | --- |
 | Operational excellence | Repeatable offline checks and incident scenarios. Cloud notification delivery is untested. |
-| Security | Signed requests, separate secret scopes and deny-by-default outbound hosts. Live role enforcement and secret rotation remain untested. |
-| Reliability | Transaction rollback, queue repair, lease recovery and replay tests. No regional failover. |
+| Security | Signed requests, separate secret scopes and deny-by-default outbound hosts. The private run exercised scoped roles and SecureString retrieval. Rotation and negative role tests remain open. |
+| Reliability | Live selective replay plus simulated transaction rollback, queue repair and lease recovery tests. No regional failover. |
 | Performance efficiency | Independent destination jobs and bounded concurrency. Load test results apply only to SQLite. |
 | Cost optimization | Local simulation, bounded payloads and retention. Live usage costs remain unknown. |
 | Sustainability | Workers avoid sleeping between retries. Evaluate idle scheduling and retention if ever hosted. |

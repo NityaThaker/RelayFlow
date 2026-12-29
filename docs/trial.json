@@ -1,0 +1,132 @@
+{
+  "region": "ap-south-1",
+  "event": "trial-5b74a754f9",
+  "receiver": "simulated, no outbound HTTP",
+  "observations": [
+    {
+      "seconds": 6.85,
+      "action": "accepted",
+      "result": 202
+    },
+    {
+      "seconds": 6.99,
+      "action": "duplicate",
+      "result": 200
+    },
+    {
+      "seconds": 7.1,
+      "action": "tampered",
+      "result": 401
+    },
+    {
+      "seconds": 7.21,
+      "action": "same ID with changed data",
+      "result": 409
+    },
+    {
+      "seconds": 7.27,
+      "action": "email",
+      "result": [
+        "pending",
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 67.21,
+      "action": "email",
+      "result": [
+        "sending",
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 69.27,
+      "action": "email",
+      "result": [
+        "delivered",
+        1,
+        200
+      ]
+    },
+    {
+      "seconds": 69.34,
+      "action": "orders",
+      "result": [
+        "retry",
+        1,
+        503
+      ]
+    },
+    {
+      "seconds": 190.98,
+      "action": "orders",
+      "result": [
+        "retry",
+        2,
+        503
+      ]
+    },
+    {
+      "seconds": 307.67,
+      "action": "orders",
+      "result": [
+        "dead",
+        3,
+        503
+      ]
+    },
+    {
+      "seconds": 309.24,
+      "action": "replay accepted",
+      "result": true
+    },
+    {
+      "seconds": 309.31,
+      "action": "second replay rejected",
+      "result": true
+    },
+    {
+      "seconds": 309.37,
+      "action": "orders",
+      "result": [
+        "pending",
+        0,
+        503
+      ]
+    },
+    {
+      "seconds": 311.44,
+      "action": "orders",
+      "result": [
+        "delivered",
+        1,
+        204
+      ]
+    },
+    {
+      "seconds": 311.5,
+      "action": "email generation 0",
+      "result": [
+        200
+      ]
+    },
+    {
+      "seconds": 311.7,
+      "action": "orders generation 0",
+      "result": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "seconds": 311.76,
+      "action": "orders generation 1",
+      "result": [
+        204
+      ]
+    }
+  ]
+}

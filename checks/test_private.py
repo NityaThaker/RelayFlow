@@ -48,6 +48,30 @@ class LabTemplates(unittest.TestCase):
             },
         )
 
+    def test_cleanup_fallback(self):
+        rules = access()["Resources"]["DeveloperPolicy"]["Properties"][
+            "PolicyDocument"
+        ]["Statement"]
+        (fallback,) = [
+            rule
+            for rule in rules
+            if "lambda:FunctionArn" in rule.get("Condition", {}).get("Null", {})
+        ]
+        self.assertEqual(
+            set(fallback["Action"]),
+            {"lambda:GetEventSourceMapping", "lambda:DeleteEventSourceMapping"},
+        )
+        self.assertEqual(
+            fallback["Condition"],
+            {
+                "Null": {"lambda:FunctionArn": "true"},
+                "StringEquals": {"aws:RequestedRegion": "ap-south-1"},
+                "ForAnyValue:StringEquals": {
+                    "aws:CalledVia": "cloudformation.amazonaws.com"
+                },
+            },
+        )
+
     def test_packaged_recovery(self):
         from test_cloud import Cloud
 

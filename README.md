@@ -2,6 +2,8 @@
 
 A signed payment arrives while the orders service is offline. Can email still succeed? Can an operator recover orders without sending email twice?
 
+**Live AWS result** · In Mumbai, a synthetic payment produced one successful email attempt and three failed orders attempts. Selective replay recovered orders without repeating email. [See the trial, timings and limits](docs/live-trial.md) or [read the interview walkthrough](docs/interview.md).
+
 **Run the lab** with Python 3.13. No account, cloud resources, or dependencies are needed for the interactive demo.
 
 1. On Windows, double-click **Start RelayFlow.cmd**. Alternatively, run `python dashboard.py` in this folder. Keep the terminal open.
@@ -22,7 +24,7 @@ A signed payment arrives while the orders service is offline. Can email still su
 | Validation | [AWS simulation](checks/test_cloud.py), [local tests](test_relayflow.py), [dashboard tests](test_dashboard.py), [browser check](browser_check.py) |
 | Performance | [Local benchmark](benchmark.py) and [measurements](docs/design.md#measurement) |
 
-This is an offline portfolio project. The dashboard uses the local gateway. The AWS handlers use simulated AWS services in tests. No live deployment, paid CI, cloud benchmarks or provider credentials are required. Do not deploy the template under a zero-spend constraint.
+The dashboard runs locally. The unit tests simulate AWS services. A separate private cloud trial exercised the real queues, functions and database with simulated recipients. No live deployment, paid CI, cloud benchmarks or provider credentials are required. Do not deploy the template under a zero-spend constraint.
 
 ## Reproduce the checks
 
@@ -37,7 +39,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe browser_check.py
 ```
 
-The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs twelve local tests, eleven cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
+The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs fourteen local tests, twelve cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
 
 ## Local architecture
 
@@ -62,11 +64,11 @@ The lab runs without AWS. The separate [preflight](ops/preflight.py) reads the n
 
 ## Private AWS trial
 
-The optional trial separates administrator setup from developer operations. It has no public route, timer or real delivery destinations. Template validation is not a live deployment.
+The [trial runner](ops/trial.py) requires the development environment plus the login dependency in requirements-trial.txt. The optional trial separates administrator setup from developer operations. It has no public route, timer or real delivery destinations. Template validation is not a live deployment.
 
 1. An administrator reviews [RelayFlowAccess.json](ops/RelayFlowAccess.json) and creates the **relayflow-access** stack in Mumbai. This grants the existing developer a managed policy and creates four named Lambda execution roles. A console upload may leave an S3 template object. Record its location.
 2. The developer rechecks the plan before a separate **relayflow-dev** trial using [PrivateLab.json](ops/PrivateLab.json). The runtime resources have fixed names. The developer can create and delete this stack, pass the four roles to Lambda, invoke ingress and replay, manage the synthetic signing parameter and read lab records. Infrastructure writes are restricted to CloudFormation. No IAM policy editing is granted.
-3. Use only synthetic data. The private variant substitutes a deterministic receiver for external HTTPS calls. A real trial would exercise IAM-authenticated Lambda invocation, DynamoDB Streams and SQS. It excludes API Gateway, public webhooks, external DNS, scheduled reconciliation and monitoring alarms.
+3. Use only synthetic data. The private variant substitutes a deterministic receiver for external HTTPS calls. The completed trial exercised IAM-authenticated Lambda invocation, DynamoDB Streams and SQS. It excludes API Gateway, public webhooks, external DNS, scheduled reconciliation and monitoring alarms.
 4. Cleanup order matters. Remove only the test parameter created by this run, delete the runtime stack and check completion, then have the administrator remove the access stack. Remove the uploaded template object and any empty dedicated bucket after checking for other content. The preflight and sign-in permissions are separate.
 
-Regenerate both artifacts with `python ops/build_lab.py` using the development environment. Tests check drift, resource types, IAM scope and the packaged replay path. The offline verifier does not deploy anything.
+Regenerate both artifacts with `python ops/build_lab.py` using the development environment. Tests check drift, resource types, IAM scope and the packaged replay path. The offline verifier does not deploy anything. The [CI workflow](.github/workflows/verify.yml) runs only in public repositories on a standard Linux runner. It has read-only repository access and no AWS sign-in or deployment step.

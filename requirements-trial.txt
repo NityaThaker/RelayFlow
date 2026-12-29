@@ -1,0 +1,2 @@
+-r requirements-dev.txt
+awscrt==0.38.3

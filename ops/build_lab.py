@@ -120,6 +120,17 @@ def access():
                 "StringEquals": {"aws:RequestedRegion": REGION},
             },
         ),
+        # During teardown Lambda can report Resource "*" after a mapping disappears.
+        # Permit only the two missing-context operations through Mumbai CloudFormation.
+        allow(
+            "lambda:GetEventSourceMapping lambda:DeleteEventSourceMapping",
+            "*",
+            {
+                **via,
+                "Null": {"lambda:FunctionArn": "true"},
+                "StringEquals": {"aws:RequestedRegion": REGION},
+            },
+        ),
         allow(
             "dynamodb:CreateTable dynamodb:DescribeTable dynamodb:DeleteTable dynamodb:DescribeTimeToLive dynamodb:UpdateTimeToLive dynamodb:TagResource dynamodb:ListTagsOfResource dynamodb:UntagResource dynamodb:DescribeContinuousBackups",
             db,

@@ -1,0 +1,72 @@
+[
+  {
+    "resource": "ReplayLogs",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:24:45.725000+00:00"
+  },
+  {
+    "resource": "DispatchLogs",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:24:45.816000+00:00"
+  },
+  {
+    "resource": "DeliverLogs",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:24:45.824000+00:00"
+  },
+  {
+    "resource": "IngestLogs",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:24:45.873000+00:00"
+  },
+  {
+    "resource": "Store",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:00.544000+00:00"
+  },
+  {
+    "resource": "Ingest",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:09.667000+00:00"
+  },
+  {
+    "resource": "Replay",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:09.685000+00:00"
+  },
+  {
+    "resource": "Deliver",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:09.692000+00:00"
+  },
+  {
+    "resource": "DeliverTrigger",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:22.414000+00:00"
+  },
+  {
+    "resource": "DeadLetters",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:38.853000+00:00"
+  },
+  {
+    "resource": "Queue",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:40.298000+00:00"
+  },
+  {
+    "resource": "Dispatch",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:49.306000+00:00"
+  },
+  {
+    "resource": "DispatchTrigger",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:51.883000+00:00"
+  },
+  {
+    "resource": "relayflow-dev",
+    "status": "CREATE_COMPLETE",
+    "at": "2026-12-29T11:25:52.386000+00:00"
+  }
+]
