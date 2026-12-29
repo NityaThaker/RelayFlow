@@ -91,7 +91,7 @@
               "Effect": "Allow",
               "Action": [
                 "apigateway:POST",
-                "apigateway:PATCH"
+                "apigateway:TagResource"
               ],
               "Resource": {
                 "Fn::Sub": "arn:aws:apigateway:ap-south-1::/apis/${Endpoint}/stages"
@@ -146,6 +146,15 @@
               }
             }
           ]
+        }
+      },
+      "Metadata": {
+        "cfn-lint": {
+          "config": {
+            "ignore_checks": [
+              "W3037"
+            ]
+          }
         }
       }
     }

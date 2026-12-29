@@ -30,4 +30,8 @@ The orchestration is tested with mocks. Template validation alone does not estab
 
 ## Stage creation troubleshooting
 
-During the first trial CloudFormation reported a TagResource denial for the stages collection. The earlier permission covered PATCH on the individual trial stage. The [AWS API Gateway v2 authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonapigatewaymanagementv2.html) maps TagResource to PATCH. The revised administrator template includes PATCH on the specific API's stages collection, restricted to requests via CloudFormation in Mumbai. An administrator must update the existing edge access stack before the next integration attempt. Validation alone does not confirm that the live service will authorize the call.
+Two Mumbai trials stopped at CreateStage with a 403 for apigateway:TagResource on the stages collection. The second attempt included PATCH on the collection as suggested by the [API Gateway v2 permission mapping](https://docs.aws.amazon.com/service-authorization/latest/reference/list_apigatewayv2.html). Neither attempt reached the signing key or webhook steps.
+
+The revised template replaces that extra collection PATCH with the literal apigateway:TagResource action named by AWS. A [reproduction on AWS re:Post](https://repost.aws/questions/QUMw9zvPe8RQ6SiE7YDEKmRQ/http-api-createstage-denies-tagresource-but-iam-access-analyzer-says-the-action-is-invalid) reports success with that permission. It applies only to the stages collection of this one API in Mumbai through CloudFormation. The individual trial stage keeps its separate PATCH permission.
+
+The linter does not recognize the literal action. Only TrialPolicy skips W3037, and checks/test_edge.py pins every action in that policy and checks the collection ARN and CloudFormation condition. Update the existing edge access stack before retrying. A successful template check alone cannot establish runtime authorization.

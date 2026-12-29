@@ -33,7 +33,23 @@ class Edge(unittest.TestCase):
             tags["Resource"],
             {"Fn::Sub": "arn:aws:apigateway:ap-south-1::/apis/${Endpoint}/stages"},
         )
-        self.assertIn("apigateway:PATCH", tags["Action"])
+        self.assertEqual(tags["Action"], ["apigateway:POST", "apigateway:TagResource"])
+        self.assertEqual(
+            [a for rule in rules for a in rule["Action"]],
+            [
+                "apigateway:POST",
+                "apigateway:TagResource",
+                "apigateway:GET",
+                "apigateway:DELETE",
+                "apigateway:PATCH",
+                "cloudwatch:PutMetricAlarm",
+                "cloudwatch:DeleteAlarms",
+                "cloudwatch:TagResource",
+                "cloudwatch:UntagResource",
+                "cloudwatch:ListTagsForResource",
+                "cloudwatch:DescribeAlarms",
+            ],
+        )
         self.assertEqual(
             tags["Condition"],
             {
