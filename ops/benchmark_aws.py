@@ -165,7 +165,7 @@ def run(
     stack = cf.create_stack(
         StackName=STACK, TemplateBody=body, TimeoutInMinutes=15, OnFailure="DELETE"
     )["StackId"]
-    print("Started temporary runtime stack", flush=True)
+    print("Started temporary runtime stack", stack.split("/")[-1], flush=True)
     try:
         cf.get_waiter("stack_create_complete").wait(
             StackName=stack, WaiterConfig={"Delay": 10, "MaxAttempts": 95}

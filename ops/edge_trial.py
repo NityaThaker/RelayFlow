@@ -8,6 +8,7 @@ import re
 import secrets
 import sys
 import time
+from datetime import datetime, timezone
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -52,6 +53,14 @@ def exercise(session):
     url = "https://" + api + ".execute-api.ap-south-1.amazonaws.com/trial/webhooks/shop"
     key = secrets.token_hex(32)
 
+    history = []
+
+    def record(action, value):
+        history.append(
+            dict(at=datetime.now(timezone.utc).isoformat(), action=action, value=value)
+        )
+        print(action, value, flush=True)
+
     def probe(raw, valid):
         mac = hmac.digest(key.encode(), raw, "sha256").hex() if valid else "0" * 64
         req = Request(
@@ -65,16 +74,18 @@ def exercise(session):
         )
         try:
             with build_opener(NoRedirect()).open(req, timeout=20) as response:
-                return response.status
+                status = response.status
         except HTTPError as error:
             error.close()
-            return error.code
+            status = error.code
+        record("HTTPS", status)
+        return status
 
     def wait_for(state):
         end = time.monotonic() + 360
         while time.monotonic() < end:
             if alarm()["StateValue"] == state:
-                print("CloudWatch", state, flush=True)
+                record("CloudWatch", state)
                 return
             time.sleep(10)
         raise TimeoutError("Alarm state not observed: " + state)
@@ -128,6 +139,10 @@ def exercise(session):
             while time.monotonic() < deadline:
                 for delivery in github("GET", path + "/deliveries"):
                     if delivery["status_code"] in (200, 202):
+                        if delivery["event"] not in seen:
+                            record(
+                                "GitHub " + delivery["event"], delivery["status_code"]
+                            )
                         seen[delivery["event"]] = delivery["status_code"]
                 if seen.get("ping") == 200 and seen.get("push") == 202:
                     break
@@ -151,9 +166,11 @@ def exercise(session):
             https=[202, 200, 401],
             alarm=["OK", "ALARM", "OK"],
             receiver="simulated",
+            observations=history,
         )
     finally:
         ssm.delete_parameter(Name=PARAM)
+        print("Temporary signing key removed", flush=True)
 
 
 if __name__ == "__main__":

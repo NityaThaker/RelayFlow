@@ -27,6 +27,21 @@ class Edge(unittest.TestCase):
         self.assertEqual(
             base["Hook"]["Properties"]["RouteKey"], "POST /webhooks/{tenantId}"
         )
+        rules = base["TrialPolicy"]["Properties"]["PolicyDocument"]["Statement"]
+        (tags,) = [r for r in rules if "apigateway:POST" in r["Action"]]
+        self.assertEqual(
+            tags["Resource"],
+            {"Fn::Sub": "arn:aws:apigateway:ap-south-1::/apis/${Endpoint}/stages"},
+        )
+        self.assertIn("apigateway:PATCH", tags["Action"])
+        self.assertEqual(
+            tags["Condition"],
+            {
+                "ForAnyValue:StringEquals": {
+                    "aws:CalledVia": "cloudformation.amazonaws.com"
+                }
+            },
+        )
         resources = build_edge.edge()["Resources"]
         self.assertEqual(
             resources["TrialStage"]["Properties"]["DefaultRouteSettings"][
@@ -83,3 +98,51 @@ class Edge(unittest.TestCase):
             session.client.return_value.delete_parameter.assert_called_once_with(
                 Name=edge_trial.PARAM
             )
+
+    def test_hook_and_secret_removed_after_provider_error(self):
+        session = MagicMock()
+        session.client.return_value.describe_alarms.return_value = {
+            "MetricAlarms": [
+                {
+                    "Dimensions": [{"Name": "ApiId", "Value": "abcdefghij"}],
+                    "StateValue": "OK",
+                }
+            ]
+        }
+        with (
+            patch("builtins.print"),
+            patch.object(edge_trial, "github") as gh,
+            patch.object(edge_trial.time, "sleep"),
+            patch.object(edge_trial, "build_opener") as http,
+        ):
+            http.return_value.open.side_effect = [
+                MagicMock(**{"__enter__.return_value.status": code})
+                for code in (202, 200)
+            ]
+            gh.side_effect = [{"id": 456}, TimeoutError("test push timeout"), None]
+            with self.assertRaises(TimeoutError):
+                edge_trial.exercise(session)
+            self.assertEqual(gh.call_args.args, ("DELETE", "/456"))
+            session.client.return_value.delete_parameter.assert_called_once_with(
+                Name=edge_trial.PARAM
+            )
+
+    def test_existing_key_is_preserved(self):
+        session = MagicMock()
+        session.client.return_value.describe_alarms.return_value = {
+            "MetricAlarms": [
+                {
+                    "Dimensions": [{"Name": "ApiId", "Value": "abcdefghij"}],
+                    "StateValue": "OK",
+                }
+            ]
+        }
+        session.client.return_value.put_parameter.side_effect = RuntimeError(
+            "existing key"
+        )
+        with self.assertRaisesRegex(RuntimeError, "existing key"):
+            edge_trial.exercise(session)
+        self.assertFalse(
+            session.client.return_value.put_parameter.call_args.kwargs["Overwrite"]
+        )
+        session.client.return_value.delete_parameter.assert_not_called()

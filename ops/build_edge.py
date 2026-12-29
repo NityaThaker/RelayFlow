@@ -68,7 +68,12 @@ def access():
         Users=["relayflow-dev"],
         PolicyDocument=policy(
             [
-                allow("apigateway:POST", sub(base), via),
+                # API Gateway maps TagResource to PATCH on the stages collection during creation.
+                allow(
+                    "apigateway:POST apigateway:PATCH",
+                    sub(base),
+                    via,
+                ),
                 allow(
                     "apigateway:GET apigateway:DELETE apigateway:PATCH",
                     sub(base + "/trial"),

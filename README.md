@@ -43,7 +43,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe browser_check.py
 ```
 
-The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs seventeen local tests, fifteen cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
+The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs seventeen local tests, seventeen cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
 
 ## Local architecture
 

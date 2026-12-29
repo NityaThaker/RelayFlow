@@ -90,7 +90,8 @@
             {
               "Effect": "Allow",
               "Action": [
-                "apigateway:POST"
+                "apigateway:POST",
+                "apigateway:PATCH"
               ],
               "Resource": {
                 "Fn::Sub": "arn:aws:apigateway:ap-south-1::/apis/${Endpoint}/stages"

@@ -27,3 +27,7 @@ A tenant explicitly configured with provider github and a repository full name a
 4. Always verify deletion of the temporary webhook, signing parameter and runtime stack, especially after an interrupted trial. Only then remove the edge access stack and original access stack if retiring the lab. Check for templates uploaded by the administrator in S3. Neither the access templates nor the public demo create a continuously running Lambda.
 
 The orchestration is tested with mocks. Template validation alone does not establish a successful public integration. Deploy only in a dedicated lab with an active Free account plan and enough promotional credit. Throttling is not a billing cap.
+
+## Stage creation troubleshooting
+
+During the first trial CloudFormation reported a TagResource denial for the stages collection. The earlier permission covered PATCH on the individual trial stage. The [AWS API Gateway v2 authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonapigatewaymanagementv2.html) maps TagResource to PATCH. The revised administrator template includes PATCH on the specific API's stages collection, restricted to requests via CloudFormation in Mumbai. An administrator must update the existing edge access stack before the next integration attempt. Validation alone does not confirm that the live service will authorize the call.
