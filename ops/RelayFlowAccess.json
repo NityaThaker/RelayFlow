@@ -1,0 +1,530 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "RelayFlow private Mumbai lab - four Lambda roles and a developer policy only",
+  "Resources": {
+    "IngestRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "relayflow-dev-Ingest",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Runtime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:GetParameter"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ssm:ap-south-1:${AWS::AccountId}:parameter/relayflow/relayflow-dev/shop/incoming"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Ingest:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DispatchRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "relayflow-dev-Dispatch",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Runtime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:Query"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev/index/Due"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetRecords",
+                    "dynamodb:GetShardIterator",
+                    "dynamodb:DescribeStream",
+                    "dynamodb:ListStreams"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev/stream/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "sqs:SendMessage"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:sqs:ap-south-1:${AWS::AccountId}:relayflow-dev-queue"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Dispatch:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DeliverRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "relayflow-dev-Deliver",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Runtime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "sqs:ReceiveMessage",
+                    "sqs:DeleteMessage",
+                    "sqs:GetQueueAttributes"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:sqs:ap-south-1:${AWS::AccountId}:relayflow-dev-queue"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Deliver:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ReplayRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "relayflow-dev-Replay",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Runtime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Replay:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DeveloperPolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Properties": {
+        "Users": [
+          "relayflow-dev"
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "cloudformation:CreateStack",
+                "cloudformation:DeleteStack",
+                "cloudformation:DescribeStackEvents",
+                "cloudformation:ListStackResources"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:cloudformation:ap-south-1:${AWS::AccountId}:stack/relayflow-dev/*"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "iam:PassRole"
+              ],
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "IngestRole",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::GetAtt": [
+                    "DispatchRole",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::GetAtt": [
+                    "DeliverRole",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::GetAtt": [
+                    "ReplayRole",
+                    "Arn"
+                  ]
+                }
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "iam:PassedToService": "lambda.amazonaws.com"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "lambda:CreateFunction",
+                "lambda:GetFunction",
+                "lambda:GetFunctionConfiguration",
+                "lambda:DeleteFunction",
+                "lambda:TagResource",
+                "lambda:UntagResource",
+                "lambda:ListTags"
+              ],
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:relayflow-dev-Ingest"
+                },
+                {
+                  "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:relayflow-dev-Dispatch"
+                },
+                {
+                  "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:relayflow-dev-Deliver"
+                },
+                {
+                  "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:relayflow-dev-Replay"
+                }
+              ],
+              "Condition": {
+                "ForAnyValue:StringEquals": {
+                  "aws:CalledVia": "cloudformation.amazonaws.com"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "lambda:InvokeFunction"
+              ],
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:relayflow-dev-Ingest"
+                },
+                {
+                  "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:relayflow-dev-Replay"
+                }
+              ]
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "lambda:CreateEventSourceMapping",
+                "lambda:GetEventSourceMapping",
+                "lambda:DeleteEventSourceMapping"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "ForAnyValue:StringEquals": {
+                  "aws:CalledVia": "cloudformation.amazonaws.com"
+                },
+                "ArnEquals": {
+                  "lambda:FunctionArn": [
+                    {
+                      "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:relayflow-dev-Dispatch"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:lambda:ap-south-1:${AWS::AccountId}:function:relayflow-dev-Deliver"
+                    }
+                  ]
+                },
+                "StringEquals": {
+                  "aws:RequestedRegion": "ap-south-1"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "dynamodb:CreateTable",
+                "dynamodb:DescribeTable",
+                "dynamodb:DeleteTable",
+                "dynamodb:DescribeTimeToLive",
+                "dynamodb:UpdateTimeToLive",
+                "dynamodb:TagResource",
+                "dynamodb:ListTagsOfResource",
+                "dynamodb:UntagResource",
+                "dynamodb:DescribeContinuousBackups"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev"
+              },
+              "Condition": {
+                "ForAnyValue:StringEquals": {
+                  "aws:CalledVia": "cloudformation.amazonaws.com"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "dynamodb:GetItem"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "dynamodb:PutItem"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:dynamodb:ap-south-1:${AWS::AccountId}:table/relayflow-dev"
+              },
+              "Condition": {
+                "ForAllValues:StringEquals": {
+                  "dynamodb:LeadingKeys": [
+                    "tenant#shop"
+                  ]
+                },
+                "Null": {
+                  "dynamodb:LeadingKeys": "false"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "sqs:CreateQueue",
+                "sqs:DeleteQueue",
+                "sqs:GetQueueUrl",
+                "sqs:GetQueueAttributes",
+                "sqs:SetQueueAttributes",
+                "sqs:TagQueue",
+                "sqs:UntagQueue",
+                "sqs:ListQueueTags"
+              ],
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:sqs:ap-south-1:${AWS::AccountId}:relayflow-dev-queue"
+                },
+                {
+                  "Fn::Sub": "arn:aws:sqs:ap-south-1:${AWS::AccountId}:relayflow-dev-dlq"
+                }
+              ],
+              "Condition": {
+                "ForAnyValue:StringEquals": {
+                  "aws:CalledVia": "cloudformation.amazonaws.com"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "logs:CreateLogGroup",
+                "logs:DeleteLogGroup",
+                "logs:PutRetentionPolicy",
+                "logs:ListTagsForResource",
+                "logs:TagResource",
+                "logs:UntagResource",
+                "logs:ListTagsLogGroup",
+                "logs:TagLogGroup",
+                "logs:UntagLogGroup"
+              ],
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Ingest"
+                },
+                {
+                  "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Ingest:*"
+                },
+                {
+                  "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Dispatch"
+                },
+                {
+                  "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Dispatch:*"
+                },
+                {
+                  "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Deliver"
+                },
+                {
+                  "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Deliver:*"
+                },
+                {
+                  "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Replay"
+                },
+                {
+                  "Fn::Sub": "arn:aws:logs:ap-south-1:${AWS::AccountId}:log-group:/aws/lambda/relayflow-dev-Replay:*"
+                }
+              ],
+              "Condition": {
+                "ForAnyValue:StringEquals": {
+                  "aws:CalledVia": "cloudformation.amazonaws.com"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "logs:DescribeLogGroups"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "ForAnyValue:StringEquals": {
+                  "aws:CalledVia": "cloudformation.amazonaws.com"
+                },
+                "StringEquals": {
+                  "aws:RequestedRegion": "ap-south-1"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "ssm:PutParameter",
+                "ssm:DeleteParameter"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:ssm:ap-south-1:${AWS::AccountId}:parameter/relayflow/relayflow-dev/shop/incoming"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

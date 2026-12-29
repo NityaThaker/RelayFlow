@@ -37,7 +37,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe browser_check.py
 ```
 
-The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs twelve local tests, eight Moto tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
+The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs twelve local tests, eleven cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
 
 ## Local architecture
 
@@ -59,3 +59,14 @@ A transaction stores each new event with its delivery jobs. An exact duplicate i
 ## Optional AWS account check
 
 The lab runs without AWS. The separate [preflight](ops/preflight.py) reads the named relayflow profile, checks the expected account and IAM user, requires an active Free plan with remaining USD credits, checks for an existing relayflow-dev stack and submits template.yaml for validation in Mumbai. It sends no Lambda code. It stops on denied access, incomplete plan details or an existing stack. The [inline IAM policy](ops/RelayFlowPreflight.json) grants only those reads and validation. It cannot deploy or upgrade the account. A successful check alone does not guarantee service eligibility or future costs.
+
+## Private AWS trial
+
+The optional trial separates administrator setup from developer operations. It has no public route, timer or real delivery destinations. Template validation is not a live deployment.
+
+1. An administrator reviews [RelayFlowAccess.json](ops/RelayFlowAccess.json) and creates the **relayflow-access** stack in Mumbai. This grants the existing developer a managed policy and creates four named Lambda execution roles. A console upload may leave an S3 template object. Record its location.
+2. The developer rechecks the plan before a separate **relayflow-dev** trial using [PrivateLab.json](ops/PrivateLab.json). The runtime resources have fixed names. The developer can create and delete this stack, pass the four roles to Lambda, invoke ingress and replay, manage the synthetic signing parameter and read lab records. Infrastructure writes are restricted to CloudFormation. No IAM policy editing is granted.
+3. Use only synthetic data. The private variant substitutes a deterministic receiver for external HTTPS calls. A real trial would exercise IAM-authenticated Lambda invocation, DynamoDB Streams and SQS. It excludes API Gateway, public webhooks, external DNS, scheduled reconciliation and monitoring alarms.
+4. Cleanup order matters. Remove only the test parameter created by this run, delete the runtime stack and check completion, then have the administrator remove the access stack. Remove the uploaded template object and any empty dedicated bucket after checking for other content. The preflight and sign-in permissions are separate.
+
+Regenerate both artifacts with `python ops/build_lab.py` using the development environment. Tests check drift, resource types, IAM scope and the packaged replay path. The offline verifier does not deploy anything.

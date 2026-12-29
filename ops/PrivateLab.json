@@ -1,0 +1,269 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "RelayFlow private test - IAM invocation and simulated destinations",
+  "Resources": {
+    "Store": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "bucket",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "due",
+            "AttributeType": "N"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "pk",
+            "KeyType": "HASH"
+          }
+        ],
+        "GlobalSecondaryIndexes": [
+          {
+            "IndexName": "Due",
+            "KeySchema": [
+              {
+                "AttributeName": "bucket",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "due",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "KEYS_ONLY"
+            }
+          }
+        ],
+        "StreamSpecification": {
+          "StreamViewType": "KEYS_ONLY"
+        },
+        "TimeToLiveSpecification": {
+          "AttributeName": "expires",
+          "Enabled": true
+        },
+        "TableName": "relayflow-dev"
+      }
+    },
+    "Queue": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "SqsManagedSseEnabled": true,
+        "VisibilityTimeout": 120,
+        "MessageRetentionPeriod": 345600,
+        "RedrivePolicy": {
+          "deadLetterTargetArn": {
+            "Fn::GetAtt": [
+              "DeadLetters",
+              "Arn"
+            ]
+          },
+          "maxReceiveCount": 5
+        },
+        "QueueName": "relayflow-dev-queue"
+      }
+    },
+    "DeadLetters": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "SqsManagedSseEnabled": true,
+        "MessageRetentionPeriod": 1209600,
+        "QueueName": "relayflow-dev-dlq"
+      }
+    },
+    "IngestLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/relayflow-dev-Ingest",
+        "RetentionInDays": 1
+      }
+    },
+    "Ingest": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "relayflow-dev-Ingest",
+        "Runtime": "python3.13",
+        "Handler": "index.ingest",
+        "MemorySize": 256,
+        "Timeout": 15,
+        "Role": {
+          "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/relayflow-dev-Ingest"
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Single-region RelayFlow functions. Client construction is lazy for offline tests.\"\"\"\nimport base64\nimport hashlib\nimport hmac\nimport http.client\nimport json\nimport os\nimport re\nimport time\nfrom functools import lru_cache\nimport boto3\nfrom boto3.dynamodb.types import TypeDeserializer, TypeSerializer\nfrom botocore.exceptions import ClientError\nDAY = 86400\nLIMIT = 128 * 1024\nTOKEN = re.compile('[a-zA-Z0-9_.-]{1,80}')\nTENANT = re.compile('[a-zA-Z0-9_-]{1,64}')\n\n@lru_cache\ndef client(service):\n    return boto3.client(service)\n\ndef encode(item):\n    return {k: TypeSerializer().serialize(v) for k, v in item.items()}\n\ndef decode(item):\n    return {k: TypeDeserializer().deserialize(v) for k, v in item.items()}\n\ndef get(pk):\n    return decode(client('dynamodb').get_item(TableName=os.environ['TABLE'], Key=encode({'pk': pk}), ConsistentRead=True).get('Item', {}))\n\ndef insert(item):\n    return {'Put': {'TableName': os.environ['TABLE'], 'Item': encode(item), 'ConditionExpression': 'attribute_not_exists(pk)'}}\n\ndef secret(tenant, purpose):\n    name = f\"{os.environ['PREFIX']}/{tenant}/{purpose}\"\n    value = client('ssm').get_parameter(Name=name, WithDecryption=True)['Parameter']['Value']\n    if len(value) < 32:\n        raise ValueError('Missing signing material')\n    return value.encode()\n\ndef digest(key, *parts):\n    return hmac.digest(key, b'\\n'.join(parts), 'sha256').hex()\n\ndef accept(event, now):\n    tenant = (event.get('pathParameters') or {}).get('tenantId', '')\n    if not TENANT.fullmatch(tenant):\n        return 401\n    headers = {k.lower(): v for k, v in (event.get('headers') or {}).items()}\n    stamp, mac = (headers.get('x-timestamp', ''), headers.get('x-signature', ''))\n    if not re.fullmatch('[0-9]{1,12}', stamp) or abs(now - int(stamp)) > 300 or (not re.fullmatch('[0-9a-f]{64}', mac)):\n        return 401\n    try:\n        raw = (event.get('body') or '').encode()\n        if event.get('isBase64Encoded'):\n            raw = base64.b64decode(raw, validate=True)\n    except ValueError:\n        return 400\n    if len(raw) > LIMIT:\n        return 413\n    cfg = get('tenant#' + tenant)\n    if not cfg.get('active'):\n        return 401\n    expected = digest(secret(tenant, 'incoming'), tenant.encode(), stamp.encode(), raw)\n    if not hmac.compare_digest(expected, mac):\n        return 401\n    try:\n        data = json.loads(raw.decode())\n        eid, kind = (data['id'], data['type'])\n        if not TOKEN.fullmatch(eid) or not TOKEN.fullmatch(kind):\n            return 400\n    except (ValueError, TypeError, KeyError, RecursionError):\n        return 400\n    targets = sorted(set(cfg['routes'].get(kind, [])))\n    if len(targets) > 10 or not all((TENANT.fullmatch(t) and t in cfg['hosts'] for t in targets)):\n        return 503\n    pk = f'event#{tenant}#{eid}'\n    expiry = now + 7 * DAY\n    writes = [insert(dict(pk=pk, raw=raw, received=now, expires=expiry, targets=targets))]\n    for target in targets:\n        writes.append(insert(dict(pk=f'job#{tenant}#{eid}#{target}', source=pk, tenant=tenant, target=target, host=cfg['hosts'][target], state='pending', version=0, generation=0, due=now + 300, bucket='active', attempt=0, expires=expiry)))\n    try:\n        client('dynamodb').transact_write_items(TransactItems=writes)\n    except ClientError as exc:\n        if exc.response['Error']['Code'] != 'TransactionCanceledException':\n            raise\n        saved = get(pk)\n        if not saved or saved['expires'] <= now:\n            return 503\n        return 200 if bytes(saved['raw']) == raw else 409\n    return 202\n\ndef ingest(event, context):\n    try:\n        status = accept(event, int(time.time()))\n    except Exception as exc:\n        print(json.dumps({'stage': 'ingest', 'error': type(exc).__name__}))\n        status = 503\n    return {'statusCode': status, 'body': ''}\n"
+        },
+        "Environment": {
+          "Variables": {
+            "TABLE": {
+              "Ref": "Store"
+            },
+            "PREFIX": "/relayflow/relayflow-dev"
+          }
+        }
+      },
+      "DependsOn": "IngestLogs"
+    },
+    "DispatchLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/relayflow-dev-Dispatch",
+        "RetentionInDays": 1
+      }
+    },
+    "Dispatch": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "relayflow-dev-Dispatch",
+        "Runtime": "python3.13",
+        "Handler": "index.dispatch",
+        "MemorySize": 256,
+        "Timeout": 15,
+        "Role": {
+          "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/relayflow-dev-Dispatch"
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Single-region RelayFlow functions. Client construction is lazy for offline tests.\"\"\"\nimport base64\nimport hashlib\nimport hmac\nimport http.client\nimport json\nimport os\nimport re\nimport time\nfrom functools import lru_cache\nimport boto3\nfrom boto3.dynamodb.types import TypeDeserializer, TypeSerializer\nfrom botocore.exceptions import ClientError\nDAY = 86400\nLIMIT = 128 * 1024\nTOKEN = re.compile('[a-zA-Z0-9_.-]{1,80}')\nTENANT = re.compile('[a-zA-Z0-9_-]{1,64}')\n\n@lru_cache\ndef client(service):\n    return boto3.client(service)\n\ndef encode(item):\n    return {k: TypeSerializer().serialize(v) for k, v in item.items()}\n\ndef decode(item):\n    return {k: TypeDeserializer().deserialize(v) for k, v in item.items()}\n\ndef get(pk):\n    return decode(client('dynamodb').get_item(TableName=os.environ['TABLE'], Key=encode({'pk': pk}), ConsistentRead=True).get('Item', {}))\n\ndef change(job, fields, remove=()):\n    values = {**fields, 'version': int(job['version']) + 1}\n    names = {f'#k{i}': key for i, key in enumerate(values)}\n    expr = 'SET ' + ', '.join((f'{name} = :v{i}' for i, name in enumerate(names)))\n    if remove:\n        aliases = {f'#r{i}': name for i, name in enumerate(remove)}\n        names.update(aliases)\n        expr += ' REMOVE ' + ', '.join(aliases)\n    args = {f':v{i}': value for i, value in enumerate(values.values())}\n    return dict(TableName=os.environ['TABLE'], Key=encode({'pk': job['pk']}), UpdateExpression=expr, ConditionExpression='#old = :old', ExpressionAttributeNames={**names, '#old': 'version'}, ExpressionAttributeValues=encode({**args, ':old': job['version']}))\n\ndef enqueue(pk, now, repair=False):\n    if not pk.startswith('job#'):\n        return\n    job = get(pk)\n    if not job or job['state'] in ('dead', 'delivered'):\n        return\n    if repair:\n        if job['due'] > now:\n            return\n    elif job['state'] != 'pending':\n        return\n    if job['expires'] <= now:\n        client('dynamodb').update_item(**change(job, {'state': 'dead'}, ('bucket', 'due')))\n        return\n    client('sqs').send_message(QueueUrl=os.environ['QUEUE'], MessageBody=json.dumps([pk, int(job['generation'])]))\n    try:\n        client('dynamodb').update_item(**change(job, {'state': 'queued', 'due': now + 1800}))\n    except client('dynamodb').exceptions.ConditionalCheckFailedException:\n        pass\n\ndef dispatch(event, context):\n    now = int(time.time())\n    if event.get('source') == 'aws.events':\n        result = client('dynamodb').query(TableName=os.environ['TABLE'], IndexName='Due', KeyConditionExpression='#b=:b AND #d<=:n', ExpressionAttributeNames={'#b': 'bucket', '#d': 'due'}, ExpressionAttributeValues=encode({':b': 'active', ':n': now}), Limit=25)\n        for row in result['Items']:\n            enqueue(row['pk']['S'], now, True)\n        return\n    for record in event['Records']:\n        if record['eventName'] == 'REMOVE':\n            continue\n        entry = record['dynamodb']\n        try:\n            enqueue(entry['Keys']['pk']['S'], now)\n        except Exception as exc:\n            print(json.dumps({'stage': 'dispatch', 'error': type(exc).__name__}))\n            return {'batchItemFailures': [{'itemIdentifier': entry['SequenceNumber']}]}\n    return {'batchItemFailures': []}\n"
+        },
+        "Environment": {
+          "Variables": {
+            "TABLE": {
+              "Ref": "Store"
+            },
+            "PREFIX": "/relayflow/relayflow-dev",
+            "QUEUE": {
+              "Ref": "Queue"
+            }
+          }
+        }
+      },
+      "DependsOn": "DispatchLogs"
+    },
+    "DeliverLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/relayflow-dev-Deliver",
+        "RetentionInDays": 1
+      }
+    },
+    "Deliver": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "relayflow-dev-Deliver",
+        "Runtime": "python3.13",
+        "Handler": "index.deliver",
+        "MemorySize": 256,
+        "Timeout": 15,
+        "Role": {
+          "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/relayflow-dev-Deliver"
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Single-region RelayFlow functions. Client construction is lazy for offline tests.\"\"\"\nimport base64\nimport hashlib\nimport hmac\nimport http.client\nimport json\nimport os\nimport re\nimport time\nfrom functools import lru_cache\nimport boto3\nfrom boto3.dynamodb.types import TypeDeserializer, TypeSerializer\nfrom botocore.exceptions import ClientError\nDAY = 86400\nLIMIT = 128 * 1024\nTOKEN = re.compile('[a-zA-Z0-9_.-]{1,80}')\nTENANT = re.compile('[a-zA-Z0-9_-]{1,64}')\n\n@lru_cache\ndef client(service):\n    return boto3.client(service)\n\ndef encode(item):\n    return {k: TypeSerializer().serialize(v) for k, v in item.items()}\n\ndef decode(item):\n    return {k: TypeDeserializer().deserialize(v) for k, v in item.items()}\n\ndef get(pk):\n    return decode(client('dynamodb').get_item(TableName=os.environ['TABLE'], Key=encode({'pk': pk}), ConsistentRead=True).get('Item', {}))\n\ndef insert(item):\n    return {'Put': {'TableName': os.environ['TABLE'], 'Item': encode(item), 'ConditionExpression': 'attribute_not_exists(pk)'}}\n\ndef change(job, fields, remove=()):\n    values = {**fields, 'version': int(job['version']) + 1}\n    names = {f'#k{i}': key for i, key in enumerate(values)}\n    expr = 'SET ' + ', '.join((f'{name} = :v{i}' for i, name in enumerate(names)))\n    if remove:\n        aliases = {f'#r{i}': name for i, name in enumerate(remove)}\n        names.update(aliases)\n        expr += ' REMOVE ' + ', '.join(aliases)\n    args = {f':v{i}': value for i, value in enumerate(values.values())}\n    return dict(TableName=os.environ['TABLE'], Key=encode({'pk': job['pk']}), UpdateExpression=expr, ConditionExpression='#old = :old', ExpressionAttributeNames={**names, '#old': 'version'}, ExpressionAttributeValues=encode({**args, ':old': job['version']}))\n\ndef secret(tenant, purpose):\n    name = f\"{os.environ['PREFIX']}/{tenant}/{purpose}\"\n    value = client('ssm').get_parameter(Name=name, WithDecryption=True)['Parameter']['Value']\n    if len(value) < 32:\n        raise ValueError('Missing signing material')\n    return value.encode()\n\ndef digest(key, *parts):\n    return hmac.digest(key, b'\\n'.join(parts), 'sha256').hex()\n\ndef send(job, raw, now):\n    if job['tenant'] != 'shop' or job['host'] != 'simulator.invalid':\n        return 403\n    if job['target'] == 'email':\n        return 200\n    if job['target'] == 'orders':\n        return 503 if job['generation'] == 0 else 204\n    return 400\n\ndef process(message, now):\n    pk, generation = json.loads(message)\n    if not pk.startswith('job#'):\n        raise ValueError('Invalid job')\n    job = get(pk)\n    if not job or job['generation'] != generation or job['state'] in ('dead', 'delivered'):\n        return True\n    if job['state'] == 'sending' and job['due'] > now:\n        return False\n    db = client('dynamodb')\n    claimed = db.update_item(**change(job, {'state': 'sending', 'due': now + 90}), ReturnValues='ALL_NEW')\n    job = decode(claimed['Attributes'])\n    source = get(job['source'])\n    cfg = get('tenant#' + job['tenant'])\n    if not source or min(job['expires'], source['expires']) <= now:\n        code = 410\n    elif not cfg.get('active') or cfg['hosts'].get(job['target']) != job['host']:\n        code = 403\n    else:\n        code = send(job, bytes(source['raw']), now)\n    attempt = int(job['attempt']) + 1\n    transient = code in (0, 408, 429) or 500 <= code < 600\n    state = 'delivered' if 200 <= code < 300 else 'retry' if transient and attempt < 3 else 'dead'\n    fields = {'state': state, 'attempt': attempt, 'code': code}\n    if state == 'retry':\n        fields['due'] = now + 1800\n    update = change(job, fields, () if state == 'retry' else ('bucket', 'due'))\n    audit = dict(pk=f'attempt#{pk}#{generation}#{attempt}', at=now, code=code, expires=now + 30 * DAY)\n    db.transact_write_items(TransactItems=[{'Update': update}, insert(audit)])\n    print(json.dumps({'stage': 'delivery', 'state': state, 'code': code, 'attempt': attempt, 'delivery': hashlib.sha256(pk.encode()).hexdigest()[:16]}))\n    return state != 'retry'\n\ndef deliver(event, context):\n    failures = []\n    for record in event['Records']:\n        try:\n            if process(record['body'], int(time.time())):\n                continue\n        except Exception as exc:\n            print(json.dumps({'stage': 'delivery', 'error': type(exc).__name__}))\n        failures.append({'itemIdentifier': record['messageId']})\n    return {'batchItemFailures': failures}\n"
+        },
+        "Environment": {
+          "Variables": {
+            "TABLE": {
+              "Ref": "Store"
+            },
+            "PREFIX": "/relayflow/relayflow-dev"
+          }
+        }
+      },
+      "DependsOn": "DeliverLogs"
+    },
+    "ReplayLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/relayflow-dev-Replay",
+        "RetentionInDays": 1
+      }
+    },
+    "Replay": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "relayflow-dev-Replay",
+        "Runtime": "python3.13",
+        "Handler": "index.replay",
+        "MemorySize": 256,
+        "Timeout": 15,
+        "Role": {
+          "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/relayflow-dev-Replay"
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Single-region RelayFlow functions. Client construction is lazy for offline tests.\"\"\"\nimport base64\nimport hashlib\nimport hmac\nimport http.client\nimport json\nimport os\nimport re\nimport time\nfrom functools import lru_cache\nimport boto3\nfrom boto3.dynamodb.types import TypeDeserializer, TypeSerializer\nfrom botocore.exceptions import ClientError\nDAY = 86400\nLIMIT = 128 * 1024\nTOKEN = re.compile('[a-zA-Z0-9_.-]{1,80}')\nTENANT = re.compile('[a-zA-Z0-9_-]{1,64}')\n\n@lru_cache\ndef client(service):\n    return boto3.client(service)\n\ndef encode(item):\n    return {k: TypeSerializer().serialize(v) for k, v in item.items()}\n\ndef decode(item):\n    return {k: TypeDeserializer().deserialize(v) for k, v in item.items()}\n\ndef get(pk):\n    return decode(client('dynamodb').get_item(TableName=os.environ['TABLE'], Key=encode({'pk': pk}), ConsistentRead=True).get('Item', {}))\n\ndef insert(item):\n    return {'Put': {'TableName': os.environ['TABLE'], 'Item': encode(item), 'ConditionExpression': 'attribute_not_exists(pk)'}}\n\ndef change(job, fields, remove=()):\n    values = {**fields, 'version': int(job['version']) + 1}\n    names = {f'#k{i}': key for i, key in enumerate(values)}\n    expr = 'SET ' + ', '.join((f'{name} = :v{i}' for i, name in enumerate(names)))\n    if remove:\n        aliases = {f'#r{i}': name for i, name in enumerate(remove)}\n        names.update(aliases)\n        expr += ' REMOVE ' + ', '.join(aliases)\n    args = {f':v{i}': value for i, value in enumerate(values.values())}\n    return dict(TableName=os.environ['TABLE'], Key=encode({'pk': job['pk']}), UpdateExpression=expr, ConditionExpression='#old = :old', ExpressionAttributeNames={**names, '#old': 'version'}, ExpressionAttributeValues=encode({**args, ':old': job['version']}))\n\ndef replay(event, context):\n    \"\"\"IAM-only invocation. No public API route.\"\"\"\n    tenant, eid, target = (event['tenant'], event['id'], event['target'])\n    if not (TENANT.fullmatch(tenant) and TOKEN.fullmatch(eid) and TENANT.fullmatch(target)):\n        return False\n    job = get(f'job#{tenant}#{eid}#{target}')\n    now = int(time.time())\n    if not job or job['state'] != 'dead' or job['expires'] <= now:\n        return False\n    generation = int(job['generation']) + 1\n    update = change(job, dict(state='pending', generation=generation, attempt=0, bucket='active', due=now + 300))\n    client('dynamodb').transact_write_items(TransactItems=[{'Update': update}, insert(dict(pk=f\"replay#{job['pk']}#{generation}\", at=now, request=context.aws_request_id, expires=now + 30 * DAY))])\n    return True\n"
+        },
+        "Environment": {
+          "Variables": {
+            "TABLE": {
+              "Ref": "Store"
+            },
+            "PREFIX": "/relayflow/relayflow-dev"
+          }
+        }
+      },
+      "DependsOn": "ReplayLogs"
+    },
+    "DispatchTrigger": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Properties": {
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "Dispatch",
+            "Arn"
+          ]
+        },
+        "EventSourceArn": {
+          "Fn::GetAtt": [
+            "Store",
+            "StreamArn"
+          ]
+        },
+        "StartingPosition": "TRIM_HORIZON",
+        "BatchSize": 10,
+        "MaximumRetryAttempts": 5,
+        "FunctionResponseTypes": [
+          "ReportBatchItemFailures"
+        ],
+        "FilterCriteria": {
+          "Filters": [
+            {
+              "Pattern": "{\"eventName\":[\"INSERT\",\"MODIFY\"],\"dynamodb\":{\"Keys\":{\"pk\":{\"S\":[{\"prefix\":\"job#\"}]}}}}"
+            }
+          ]
+        }
+      }
+    },
+    "DeliverTrigger": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Properties": {
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "Deliver",
+            "Arn"
+          ]
+        },
+        "EventSourceArn": {
+          "Fn::GetAtt": [
+            "Queue",
+            "Arn"
+          ]
+        },
+        "BatchSize": 1,
+        "ScalingConfig": {
+          "MaximumConcurrency": 2
+        },
+        "FunctionResponseTypes": [
+          "ReportBatchItemFailures"
+        ]
+      }
+    }
+  }
+}

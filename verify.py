@@ -22,6 +22,8 @@ for command in [
     [
         bin_dir / ("cfn-lint.exe" if os.name == "nt" else "cfn-lint"),
         "template.yaml",
+        "ops/PrivateLab.json",
+        "ops/RelayFlowAccess.json",
         "-r",
         "ap-south-1",
     ],
