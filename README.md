@@ -37,7 +37,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe browser_check.py
 ```
 
-The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs nine local tests, eight Moto tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
+The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs twelve local tests, eight Moto tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
 
 ## Local architecture
 
@@ -55,3 +55,7 @@ flowchart LR
 ```
 
 A transaction stores each new event with its delivery jobs. An exact duplicate is acknowledged without creating more work. A conflicting body with the same tenant and event ID returns 409. Transactions protect local state. An external receiver still needs to honor the stable delivery ID if it commits a request just before the worker crashes.
+
+## Optional AWS account check
+
+The lab runs without AWS. The separate [preflight](ops/preflight.py) reads the named relayflow profile, checks the expected account and IAM user, requires an active Free plan with remaining USD credits, checks for an existing relayflow-dev stack and submits template.yaml for validation in Mumbai. It sends no Lambda code. It stops on denied access, incomplete plan details or an existing stack. The [inline IAM policy](ops/RelayFlowPreflight.json) grants only those reads and validation. It cannot deploy or upgrade the account. A successful check alone does not guarantee service eligibility or future costs.
