@@ -1,6 +1,6 @@
 # Private AWS recovery test
 
-**Mumbai (ap-south-1) ? December 29, 2026 ? One synthetic payment**
+**Mumbai (ap-south-1) · December 29, 2026 · One synthetic payment**
 
 ## What ran
 
@@ -57,6 +57,10 @@ The 120-second queue visibility timeout explains the approximate spacing. Observ
 
 Built a serverless webhook router with Python, AWS Lambda, DynamoDB Streams and SQS. Tested signed event ingestion, duplicate suppression, failure isolation and selective replay in a private AWS deployment with simulated receivers.
 
-## Cleanup checkpoint
+## Verified cleanup
 
-The trial deleted its temporary SSM signing parameter. CloudFormation removed ingress and replay, but stack deletion stopped at the two Lambda event source mappings. The first failure was GetEventSourceMapping, followed by DeleteEventSourceMapping on standard retry. The deployment policy required a function ARN even for cleanup checks where AWS reported the resource as a wildcard. The revised access template adds a fallback for those two actions when the function ARN is absent, limited to calls through CloudFormation in Mumbai. It requires an administrator update. Do not force-delete or retain resources. The stack event export contains successful creation events until cleanup can be verified.
+The trial removed its temporary signing parameter. CloudFormation initially stopped while deleting two Lambda event source mappings. The developer policy required a function ARN even on cleanup checks where AWS reported a wildcard resource. The revised policy allows GetEventSourceMapping and DeleteEventSourceMapping through CloudFormation in Mumbai when the function ARN is absent. After the administrator updated the access stack, standard deletion completed without forcing deletion or retaining resources.
+
+CloudFormation reported CREATE_COMPLETE at 11:25:52 UTC and DELETE_COMPLETE at 11:41:28 UTC. The [event export](stack-events.json) contains paired completion records for the runtime stack and each of its 13 resources. It excludes the separate IAM access stack and the administrator's template uploads.
+
+[Open the interactive report](RelayFlow.html) locally to explore the timeline and individual resource timestamps. To regenerate it from the JSON files run `python ops/report.py`.

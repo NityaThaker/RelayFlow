@@ -4,6 +4,8 @@ A signed payment arrives while the orders service is offline. Can email still su
 
 **Live AWS result** · In Mumbai, a synthetic payment produced one successful email attempt and three failed orders attempts. Selective replay recovered orders without repeating email. [See the trial, timings and limits](docs/live-trial.md) or [read the interview walkthrough](docs/interview.md).
 
+**Explore the evidence** · Download [RelayFlow.html](docs/RelayFlow.html) and open it in a browser. Select each milestone and expand the cleanup section to see creation and deletion times for all 13 runtime resources. The report works offline.
+
 **Run the lab** with Python 3.13. No account, cloud resources, or dependencies are needed for the interactive demo.
 
 1. On Windows, double-click **Start RelayFlow.cmd**. Alternatively, run `python dashboard.py` in this folder. Keep the terminal open.
@@ -39,7 +41,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe browser_check.py
 ```
 
-The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs fourteen local tests, twelve cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
+The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs sixteen local tests, twelve cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
 
 ## Local architecture
 

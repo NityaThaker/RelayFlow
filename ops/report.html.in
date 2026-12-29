@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>RelayFlow | Private AWS recovery trial</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#142839;background:#f6f7f5;font:16px/1.5 "Segoe UI",sans-serif}
+main,header>div{width:min(1040px,91%);margin:auto}
+header{background:#102637;color:#fff;padding:22px 0}
+header>div,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header b{font-size:22px;letter-spacing:-.7px}
+header b span{color:#65dfbe;margin-right:10px}
+header small{color:#abcbdb}small,.label{font:600 12px/1.5 "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:1.4px}
+main{padding:42px 0}h1,h2,p{margin:0}h1{font-size:clamp(30px,4.3vw,51px);letter-spacing:-.045em;line-height:1.13;margin:10px 0 16px}
+p{color:#42596c;max-width:830px}h2{font-size:21px;letter-spacing:-.5px}
+.label{color:#08725c}
+section,details{background:white;border:1px solid #d6dfdf;border-radius:13px;margin:22px 0 0;padding:24px}
+aside{background:#e5f4ef;color:#075b4c;padding:5px 12px;border-radius:6px;font-size:14px;font-weight:600}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:20px}
+button{background:#f2f5f7;text-align:left;border:1px solid transparent;padding:14px;border-radius:9px;color:#30485a;font:600 15px/1.4 "Segoe UI",sans-serif;cursor:pointer}
+button:hover{border-color:#08725c}button[aria-pressed=true]{background:#133649;color:#fff}
+button small{display:block;margin-bottom:5px;font:13px Consolas,monospace;color:inherit}
+#story{border-left:3px solid #168a75;margin:23px 0 10px;padding-left:15px}
+#story b{font-size:18px}
+.lane{display:grid;grid-template-columns:80px 1fr;align-items:center;gap:10px;padding-top:14px}
+.track{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.track span{font-weight:600;text-align:center;border-radius:5px;font-size:14px;padding:9px 0;background:#edf1f4;color:#566a7a}
+.track .yes{color:#096251;background:#d9f5ed}.track .no{color:#a93722;background:#ffebe4}
+.note{font-size:13px;margin-top:16px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}
+td,th{text-align:left;padding:9px 0;border-bottom:1px solid #e6eced}
+th{font-size:12px;color:#546979}td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+summary{cursor:pointer;font-weight:600}footer{color:#506775;font-size:13px;margin:26px 0}
+@media(max-width:720px){.duo{display:block}section,details{padding:16px}nav{grid-template-columns:repeat(3,1fr)}button{padding:9px;font-size:13px}button small{font-size:11px}.lane{grid-template-columns:1fr;gap:5px}.track{gap:4px}.track span{font-size:12px}main{padding:24px 0}header small{font-size:10px}td,th{font-size:12px}}
+@media print{body{background:white}main{padding:10px 0}button,section{break-inside:avoid}header{color:#143347;background:white}details{break-before:page}}
+</style></head>
+<body><header><div><b><span>⇄</span>RelayFlow</b><small>AWS · Mumbai · 29 Dec 2026</small></div></header>
+<main><div class="label">Nitya Thaker &nbsp; / &nbsp; Serverless architecture</div>
+<h1>One payment. Two independent deliveries.</h1>
+<p>When orders failed three times, email had already succeeded. Replaying only the failed job recovered orders without sending a second email. This private AWS trial used a synthetic payment and simulated recipients.</p>
+<section><div class="row"><h2>Follow the recorded run</h2><aside>Private AWS trial</aside></div>
+<nav aria-label="Recorded milestones"></nav>
+<div class="lane"><b>Email</b><div class="track" id="email"></div></div>
+<div class="lane"><b>Orders</b><div class="track" id="orders"></div></div>
+<div id="story" aria-live="polite"><b id="headline"></b><p id="copy"></p></div>
+<p class="note">Select a milestone to inspect the evidence. Times are observations from the test runner, including polling. Each column represents one milestone, regardless of elapsed time.</p></section>
+<div class="duo"><section><h2>Signed event checks</h2><table><thead><tr><th>Input</th><th>Handler response</th></tr></thead><tbody id="cases"></tbody></table><p class="note">Lambda was invoked directly with IAM credentials. No public endpoint was exposed.</p></section>
+<section><h2>Why the replay was safe</h2><p style="margin-top:12px">A DynamoDB transaction saved the event and both jobs together. DynamoDB Streams triggered dispatch to SQS. A worker tracked each destination separately.</p><p style="margin-top:12px">Replay kept the delivery ID and advanced the job generation. A second replay request was refused. Real receivers still need to deduplicate that ID.</p></section></div>
+<details><summary id="cleanup">CloudFormation resource history</summary>
+<p class="note">The first teardown hit an IAM permission error on two event source mappings. After the policy update, standard cleanup completed. Times below are UTC. The separate administrator access stack is outside this trial.</p>
+<table><thead><tr><th>Logical name</th><th>Created</th><th>Deleted</th></tr></thead><tbody id="resources"></tbody></table></details>
+<footer>Recorded AWS observations · Simulated delivery codes · Single event · No network connection required</footer>
+</main>
+<script>
+const [trial,events]=__EVIDENCE__
+const byId=id=>document.getElementById(id)
+const observations=trial.observations
+function row(id,values){const tr=byId(id).insertRow();for(const v of values)tr.insertCell().textContent=v}
+observations.slice(0,4).forEach((x,i)=>row('cases',[['New payment','Identical duplicate','Tampered bytes','Changed amount, same ID'][i],x.result]))
+const steps=observations.filter(x=>x.action==='accepted'||(x.action==='orders'&&x.result[1]>0))
+const labels=['Accepted','Attempt 1','Attempt 2','Attempt 3','Replayed']
+const notes=[
+['Payment accepted','A single event created two jobs. The 202 response confirms storage. Delivery is asynchronous.'],
+['One destination succeeded','Email returned 200. Orders returned 503 and remained eligible for retry.'],
+['SQS retried orders','Orders returned another 503 after the queue visibility timeout. Email remained complete.'],
+['The retry budget ran out','The third 503 ended automatic delivery for orders. The application recorded the failure. This was separate from the transport dead-letter queue.'],
+['Orders recovered on replay','The operator replayed orders only. It returned 204. The recorded history shows one email attempt and four orders attempts.']]
+const buttons=steps.map((x,i)=>{const b=document.createElement('button'); const time=document.createElement('small');time.textContent='+'+x.seconds.toFixed(2)+'s';b.append(time,labels[i]);b.onclick=()=>select(i);document.querySelector('nav').append(b);return b})
+function select(i){
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ byId('headline').textContent=notes[i][0];byId('copy').textContent=notes[i][1]
+ for(const key of ['email','orders']){
+  byId(key).replaceChildren()
+  steps.forEach((x,j)=>{
+   const item=document.createElement('span')
+   const result=key==='email'?observations.find(y=>y.action==='email'&&y.result[0]==='delivered').result[2]:x.result[2]
+   item.textContent=j>i?'—':j===0?'Queued':key==='email'&&j>1?'Done':result
+   if(j>0&&j<=i)item.className=result===503?'no':'yes'
+   byId(key).append(item)
+  })
+ }
+}
+select(4)
+const names=events.filter(e=>e.status==='CREATE_COMPLETE'&&e.resource!=='relayflow-dev').map(e=>e.resource).sort()
+const stamp=(n,s)=>events.find(e=>e.resource===n&&e.status===s)?.at.slice(11,19)||'Pending'
+names.forEach(n=>row('resources',[n,stamp(n,'CREATE_COMPLETE'),stamp(n,'DELETE_COMPLETE')]))
+byId('cleanup').textContent='CloudFormation cleanup · '+names.filter(n=>stamp(n,'DELETE_COMPLETE')!=='Pending').length+' of '+names.length+' runtime resources deleted'
+</script></body></html>

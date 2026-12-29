@@ -68,5 +68,75 @@
     "resource": "relayflow-dev",
     "status": "CREATE_COMPLETE",
     "at": "2026-12-29T11:25:52.386000+00:00"
+  },
+  {
+    "resource": "Ingest",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:31:52.334000+00:00"
+  },
+  {
+    "resource": "Replay",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:31:52.347000+00:00"
+  },
+  {
+    "resource": "ReplayLogs",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:31:53.430000+00:00"
+  },
+  {
+    "resource": "IngestLogs",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:31:53.482000+00:00"
+  },
+  {
+    "resource": "DeliverTrigger",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:39:22.399000+00:00"
+  },
+  {
+    "resource": "DispatchTrigger",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:39:22.423000+00:00"
+  },
+  {
+    "resource": "Dispatch",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:39:25.994000+00:00"
+  },
+  {
+    "resource": "Deliver",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:39:26.196000+00:00"
+  },
+  {
+    "resource": "DispatchLogs",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:39:27.088000+00:00"
+  },
+  {
+    "resource": "DeliverLogs",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:39:27.258000+00:00"
+  },
+  {
+    "resource": "Store",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:39:37.792000+00:00"
+  },
+  {
+    "resource": "Queue",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:40:27.256000+00:00"
+  },
+  {
+    "resource": "DeadLetters",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:41:28.471000+00:00"
+  },
+  {
+    "resource": "relayflow-dev",
+    "status": "DELETE_COMPLETE",
+    "at": "2026-12-29T11:41:28.690000+00:00"
   }
 ]

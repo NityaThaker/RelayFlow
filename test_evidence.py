@@ -6,6 +6,25 @@ from pathlib import Path
 
 
 class TrialEvidence(unittest.TestCase):
+    def test_stack_lifecycle(self):
+        root = Path(__file__).parent
+        expected = set(
+            json.loads((root / "ops/PrivateLab.json").read_text())["Resources"]
+        ) | {"relayflow-dev"}
+        events = json.loads((root / "docs/stack-events.json").read_text())
+        self.assertEqual({e["resource"] for e in events}, expected)
+        for name in expected:
+            pair = [e for e in events if e["resource"] == name]
+            self.assertEqual(
+                [e["status"] for e in pair], ["CREATE_COMPLETE", "DELETE_COMPLETE"]
+            )
+            self.assertLess(pair[0]["at"], pair[1]["at"])
+
+    def test_report_is_current(self):
+        from ops.report import DOCS, render
+
+        self.assertEqual((DOCS / "RelayFlow.html").read_text(encoding="utf8"), render())
+
     def test_trial(self):
         proof = json.loads((Path(__file__).parent / "docs/trial.json").read_text())
         self.assertEqual(proof["region"], "ap-south-1")
