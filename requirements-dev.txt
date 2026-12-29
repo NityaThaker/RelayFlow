@@ -1,0 +1,6 @@
+boto3==1.45.9
+moto[dynamodb,sqs,ssm]==5.2.7
+cfn-lint==1.64.0
+PyYAML==6.0.5
+ruff==0.17.8
+playwright==1.66.1

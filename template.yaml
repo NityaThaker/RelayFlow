@@ -1,0 +1,253 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: RelayFlow design for offline validation only
+Parameters:
+  ApprovedHosts:
+    Type: String
+    Default: ''
+    Description: Comma-separated operator-controlled HTTPS hosts. Empty denies all.
+Globals:
+  Function:
+    Runtime: python3.13
+    CodeUri: cloud/
+    MemorySize: 256
+    Timeout: 15
+    Environment:
+      Variables:
+        TABLE: !Ref Store
+        PREFIX: !Sub /relayflow/${AWS::StackName}
+Resources:
+  Store:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: bucket, AttributeType: S}
+        - {AttributeName: due, AttributeType: N}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: Due
+          KeySchema:
+            - {AttributeName: bucket, KeyType: HASH}
+            - {AttributeName: due, KeyType: RANGE}
+          Projection: {ProjectionType: KEYS_ONLY}
+      StreamSpecification: {StreamViewType: KEYS_ONLY}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+  DeadLetters:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+  Queue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      VisibilityTimeout: 120
+      MessageRetentionPeriod: 345600
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetters.Arn
+        maxReceiveCount: 5
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: dev
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+  Ingest:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.ingest
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt Store.Arn
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/relayflow/${AWS::StackName}/*/incoming
+      Events:
+        Webhook:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /webhooks/{tenantId}
+            Method: POST
+            PayloadFormatVersion: '2.0'
+  Dispatch:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.dispatch
+      Environment:
+        Variables:
+          QUEUE: !Ref Queue
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Store.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub ${Store.Arn}/index/Due
+            - Effect: Allow
+              Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator, dynamodb:ListStreams]
+              Resource: !GetAtt Store.StreamArn
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt Queue.Arn
+      Events:
+        Changes:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt Store.StreamArn
+            StartingPosition: TRIM_HORIZON
+            BatchSize: 10
+            MaximumRetryAttempts: 5
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"eventName":["INSERT","MODIFY"],"dynamodb":{"Keys":{"pk":{"S":[{"prefix":"job#"}]}}}}'
+        Repair:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+  Deliver:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.deliver
+      Environment:
+        Variables:
+          APPROVED_HOSTS: !Ref ApprovedHosts
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:PutItem]
+              Resource: !GetAtt Store.Arn
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/relayflow/${AWS::StackName}/*/outgoing-*
+            - Effect: Allow
+              Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
+              Resource: !GetAtt Queue.Arn
+      Events:
+        Delivery:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt Queue.Arn
+            BatchSize: 1
+            ScalingConfig: {MaximumConcurrency: 2}
+            FunctionResponseTypes: [ReportBatchItemFailures]
+  Replay:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: app.replay
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:PutItem]
+              Resource: !GetAtt Store.Arn
+  Alerts:
+    Type: AWS::SNS::Topic
+  Backlog:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt Queue.QueueName}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 300
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  DeadAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt DeadLetters.QueueName}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  DeliverLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Deliver}
+      RetentionInDays: 7
+  IngestLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Ingest}
+      RetentionInDays: 7
+  ReplayLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Replay}
+      RetentionInDays: 7
+  DispatchLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Dispatch}
+      RetentionInDays: 7
+  FailedDeliveries:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref DeliverLogs
+      FilterPattern: '{ $.state = "dead" }'
+      MetricTransformations:
+        - MetricNamespace: !Ref AWS::StackName
+          MetricName: DeadDeliveries
+          MetricValue: '1'
+  DeliveryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: !Ref AWS::StackName
+      MetricName: DeadDeliveries
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  StreamLag:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/Lambda
+      MetricName: IteratorAge
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref Dispatch}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 120000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  Operations:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardBody: !Sub |
+        {"widgets":[
+          {"type":"metric","x":0,"y":0,"width":12,"height":6,"properties":{
+            "title":"Queue age (seconds)","region":"${AWS::Region}","stat":"Maximum","period":60,
+            "metrics":[["AWS/SQS","ApproximateAgeOfOldestMessage","QueueName","${Queue.QueueName}"]]}},
+          {"type":"metric","x":12,"y":0,"width":12,"height":6,"properties":{
+            "title":"Terminal delivery failures","region":"${AWS::Region}","stat":"Sum","period":60,
+            "metrics":[["${AWS::StackName}","DeadDeliveries"]]}},
+          {"type":"metric","x":0,"y":6,"width":12,"height":6,"properties":{
+            "title":"Stream lag (ms)","region":"${AWS::Region}","stat":"Maximum","period":60,
+            "metrics":[["AWS/Lambda","IteratorAge","FunctionName","${Dispatch}"]]}},
+          {"type":"metric","x":12,"y":6,"width":12,"height":6,"properties":{
+            "title":"Transport dead letters","region":"${AWS::Region}","stat":"Maximum","period":60,
+            "metrics":[["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","${DeadLetters.QueueName}"]]}}
+        ]}

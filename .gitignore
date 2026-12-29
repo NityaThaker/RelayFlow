@@ -1,0 +1,7 @@
+__pycache__/
+*.sqlite*
+.env
+.aws-sam/
+.venv/
+.ruff_cache/
+*.zip
