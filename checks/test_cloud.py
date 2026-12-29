@@ -196,3 +196,38 @@ class Cloud(unittest.TestCase):
         self.assertTrue(app.process(item["body"], self.now + 8 * app.DAY))
         self.http.assert_not_called()
         self.assertEqual(app.get(PK)["code"], 410)
+
+    def test_github_integration(self):
+        self.cfg.update(
+            provider="github",
+            repository="NityaThaker/RelayFlow",
+            routes={"github.push": ["orders"]},
+        )
+        self.configure()
+        self.assertEqual(self.receive(), 401)
+        headers = {"X-GitHub-Event": "push", "X-GitHub-Delivery": "first"}
+
+        def sign(data):
+            raw = json.dumps(data, ensure_ascii=False).encode()
+            self.request.update(body=base64.b64encode(raw).decode(), headers=headers)
+            headers["X-Hub-Signature-256"] = "sha256=" + app.digest(b"a" * 32, raw)
+
+        data = {
+            "repository": {"full_name": "other/project"},
+            "ref": "refs/heads/main",
+            "before": "0" * 40,
+            "after": "1" * 40,
+            "message": "caf\u00e9",
+        }
+        sign(data)
+        self.assertEqual(self.receive(), 403)
+        data["repository"]["full_name"] = self.cfg["repository"]
+        sign(data)
+        self.assertEqual(self.receive(), 202)
+        headers["X-GitHub-Delivery"] = "changed"
+        self.assertEqual(self.receive(), 200)
+        self.request["body"] = base64.b64encode(b"{}").decode()
+        self.assertEqual(self.receive(), 401)
+        headers["X-GitHub-Event"] = "ping"
+        sign({"repository": data["repository"], "zen": "hello", "hook_id": 123})
+        self.assertEqual(self.receive(), 200)

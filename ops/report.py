@@ -10,7 +10,7 @@ def render():
     html = (Path(__file__).with_name("report.html.in")).read_text(encoding="utf8")
     data = [
         json.loads((DOCS / name).read_text())
-        for name in ["trial.json", "stack-events.json"]
+        for name in ["trial.json", "stack-events.json", "cloud-benchmark.json"]
     ]
     return html.replace(
         "__EVIDENCE__", json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")

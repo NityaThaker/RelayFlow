@@ -25,6 +25,20 @@ class TrialEvidence(unittest.TestCase):
 
         self.assertEqual((DOCS / "RelayFlow.html").read_text(encoding="utf8"), render())
 
+    def test_benchmark(self):
+        report = json.loads(
+            (Path(__file__).parent / "docs/cloud-benchmark.json").read_text()
+        )
+        self.assertEqual(report["stack_status"], "DELETE_COMPLETE")
+        self.assertEqual(report["single_attempt_jobs_including_warmup"], 31)
+        for label in ("unique", "duplicates"):
+            group = report[label]
+            values = sorted(group["samples_ms"])
+            self.assertEqual(len(values), 30)
+            self.assertGreater(values[0], 0)
+            self.assertEqual(values[14], group["p50_ms"])
+            self.assertEqual(values[28], group["p95_ms"])
+
     def test_trial(self):
         proof = json.loads((Path(__file__).parent / "docs/trial.json").read_text())
         self.assertEqual(proof["region"], "ap-south-1")

@@ -93,11 +93,14 @@ def accept(event, now):
         return 401
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
     stamp, mac = headers.get("x-timestamp", ""), headers.get("x-signature", "")
-    if (
-        not re.fullmatch("[0-9]{1,12}", stamp)
-        or abs(now - int(stamp)) > 300
-        or not re.fullmatch("[0-9a-f]{64}", mac)
-    ):
+    github_mac = headers.get("x-hub-signature-256", "")
+    custom = (
+        re.fullmatch("[0-9]{1,12}", stamp)
+        and abs(now - int(stamp)) <= 300
+        and re.fullmatch("[0-9a-f]{64}", mac)
+    )
+    github = re.fullmatch("sha256=[0-9a-f]{64}", github_mac)
+    if not (custom or github):
         return 401
     try:
         raw = (event.get("body") or "").encode()
@@ -110,14 +113,39 @@ def accept(event, now):
     cfg = get("tenant#" + tenant)
     if not cfg.get("active"):
         return 401
-    expected = digest(secret(tenant, "incoming"), tenant.encode(), stamp.encode(), raw)
-    if not hmac.compare_digest(expected, mac):
+    provider = cfg.get("provider", "custom")
+    if provider == "github" and github:
+        expected = "sha256=" + digest(secret(tenant, "incoming"), raw)
+        if not hmac.compare_digest(expected, github_mac):
+            return 401
+    elif provider == "custom" and custom:
+        expected = digest(
+            secret(tenant, "incoming"), tenant.encode(), stamp.encode(), raw
+        )
+        if not hmac.compare_digest(expected, mac):
+            return 401
+    else:
         return 401
     try:
         data = json.loads(raw.decode())
-        eid, kind = data["id"], data["type"]
-        if not TOKEN.fullmatch(eid) or not TOKEN.fullmatch(kind):
-            return 400
+        if provider == "github":
+            # Only signed body fields identify a repository and a logical event.
+            repo = cfg.get("repository")
+            if not repo or data["repository"]["full_name"] != repo:
+                return 403
+            event_name = headers.get("x-github-event")
+            if event_name == "ping" and "zen" in data and "hook_id" in data:
+                return 200
+            if event_name != "push" or not all(
+                isinstance(data[k], str) and data[k] for k in ("ref", "before", "after")
+            ):
+                return 400
+            eid = "gh-" + hashlib.sha256(raw).hexdigest()
+            kind = "github.push"
+        else:
+            eid, kind = data["id"], data["type"]
+            if not TOKEN.fullmatch(eid) or not TOKEN.fullmatch(kind):
+                return 400
     except (ValueError, TypeError, KeyError, RecursionError):
         return 400
     targets = sorted(set(cfg["routes"].get(kind, [])))

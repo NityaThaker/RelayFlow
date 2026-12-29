@@ -35,11 +35,33 @@ th{font-size:12px;color:#546979}td:last-child,th:last-child{text-align:right;fon
 summary{cursor:pointer;font-weight:600}footer{color:#506775;font-size:13px;margin:26px 0}
 @media(max-width:720px){.duo{display:block}section,details{padding:16px}nav{grid-template-columns:repeat(3,1fr)}button{padding:9px;font-size:13px}button small{font-size:11px}.lane{grid-template-columns:1fr;gap:5px}.track{gap:4px}.track span{font-size:12px}main{padding:24px 0}header small{font-size:10px}td,th{font-size:12px}}
 @media print{body{background:white}main{padding:10px 0}button,section{break-inside:avoid}header{color:#143347;background:white}details{break-before:page}}
+
+a{color:#076b5e;font-weight:600}header a{color:#b1e9de}#lab{background:#102c41;color:white}
+#lab p{color:#daebf6}#lab button{background:#8af1cf;color:#0a3730;padding:10px 16px}
+#lab label{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#bbcfdd}
+select{font:inherit;padding:7px;border:1px solid #a7bdc9;border-radius:7px;background:white;color:#18394b}
+#lab .row{margin:14px 0}#lab .label{color:#8af1cf}
+#lab #restart{background:transparent;color:white;border-color:#7998ab}
+#lab .track{grid-template-columns:1fr 1fr;padding:14px 0}
+#lab .track span{padding:12px}#lab .track b{display:block;font-size:17px}
+#lab output{display:block;font:14px/1.5 Consolas,monospace;color:#daebf6}
+#bench{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#bench b{font-size:25px;color:#08725c;display:block}
+@media(max-width:720px){#lab .track{grid-template-columns:1fr}#bench{grid-template-columns:1fr}}
 </style></head>
-<body><header><div><b><span>⇄</span>RelayFlow</b><small>AWS · Mumbai · 29 Dec 2026</small></div></header>
+<body><header><div><b><span>⇄</span>RelayFlow</b><small>AWS · Mumbai · 29 Dec 2026</small><a href="https://github.com/NityaThaker/RelayFlow">Source on GitHub ↗</a></div></header>
 <main><div class="label">Nitya Thaker &nbsp; / &nbsp; Serverless architecture</div>
 <h1>One payment. Two independent deliveries.</h1>
 <p>When orders failed three times, email had already succeeded. Replaying only the failed job recovered orders without sending a second email. This private AWS trial used a synthetic payment and simulated recipients.</p>
+<section id="lab">
+<div class="label">Interactive simulator · Runs in this browser</div>
+<div class="row"><h2>Try a destination outage</h2>
+<label>Orders behavior <select id="mode"><option value="3">Offline for 3 attempts</option><option value="1">Offline for 1 attempt</option><option value="0">Always healthy</option></select></label></div>
+<div class="track"><span id="mailState"></span><span id="orderState"></span></div>
+<output id="feedback" aria-live="polite"></output>
+<div class="row"><button id="advance">Simulate payment</button><button id="restart">Reset</button></div>
+<p class="note">Simulated time advances on each click. The simulator makes no network requests. Compare this simulation with the recorded AWS run below.</p>
+</section>
 <section><div class="row"><h2>Follow the recorded run</h2><aside>Private AWS trial</aside></div>
 <nav aria-label="Recorded milestones"></nav>
 <div class="lane"><b>Email</b><div class="track" id="email"></div></div>
@@ -48,14 +70,40 @@ summary{cursor:pointer;font-weight:600}footer{color:#506775;font-size:13px;margi
 <p class="note">Select a milestone to inspect the evidence. Times are observations from the test runner, including polling. Each column represents one milestone, regardless of elapsed time.</p></section>
 <div class="duo"><section><h2>Signed event checks</h2><table><thead><tr><th>Input</th><th>Handler response</th></tr></thead><tbody id="cases"></tbody></table><p class="note">Lambda was invoked directly with IAM credentials. No public endpoint was exposed.</p></section>
 <section><h2>Why the replay was safe</h2><p style="margin-top:12px">A DynamoDB transaction saved the event and both jobs together. DynamoDB Streams triggered dispatch to SQS. A worker tracked each destination separately.</p><p style="margin-top:12px">Replay kept the delivery ID and advanced the job generation. A second replay request was refused. Real receivers still need to deduplicate that ID.</p></section></div>
+<section><div class="row"><h2>AWS ingestion benchmark</h2><aside>3 concurrent clients</aside></div>
+<div id="bench"></div><p class="note">Client-observed p95 for signed synthetic GitHub push payloads invoked directly through Lambda. Each group has 30 samples. One warm-up is excluded. Delivery runs asynchronously.</p></section>
 <details><summary id="cleanup">CloudFormation resource history</summary>
 <p class="note">The first teardown hit an IAM permission error on two event source mappings. After the policy update, standard cleanup completed. Times below are UTC. The separate administrator access stack is outside this trial.</p>
 <table><thead><tr><th>Logical name</th><th>Created</th><th>Deleted</th></tr></thead><tbody id="resources"></tbody></table></details>
-<footer>Recorded AWS observations · Simulated delivery codes · Single event · No network connection required</footer>
+<footer>Recorded AWS observations · Simulated delivery codes · One recovery trial and a separate ingestion benchmark · No network connection required</footer>
 </main>
 <script>
-const [trial,events]=__EVIDENCE__
+const [trial,events,benchmark]=__EVIDENCE__
 const byId=id=>document.getElementById(id)
+for (const [key,label] of [['unique','New events'],['duplicates','Duplicate events']]){
+ const item=document.createElement('div'), value=document.createElement('b')
+ value.textContent=benchmark[key].p95_ms+' ms'
+ item.append(label,value);byId('bench').append(item)
+}
+let attempt=0
+function draw(){
+ const outage=Number(byId('mode').value)
+ const recovered=attempt>outage
+ const exhausted=attempt===3&&!recovered
+ const status=(key,label,value,type)=>{
+  const node=byId(key),title=document.createElement('b')
+  title.textContent=label
+  node.className=type
+  node.replaceChildren(title,value)
+ }
+ status('mailState','Email',attempt?'200 · Delivered once':'Waiting',attempt?'yes':'')
+ status('orderState','Orders',!attempt?'Waiting':(recovered?(attempt===4?'204 · Replayed':'200 · Delivered'):'503 · Unavailable')+' · Attempt '+attempt,!attempt?'':recovered?'yes':'no')
+ byId('feedback').textContent=!attempt?'Ready for a signed payment.':recovered?'Both jobs succeeded. Email ran exactly once.':exhausted?'Automatic retries exhausted. Repair the receiver and replay only orders.':'Orders is waiting to retry. Email stays complete.'
+ byId('advance').textContent=!attempt?'Simulate payment':recovered?'Simulate another payment':exhausted?'Repair & replay orders':'Advance to retry '+attempt
+}
+byId('advance').onclick=()=>{attempt=attempt>Number(byId('mode').value)?1:attempt+1;draw()}
+byId('restart').onclick=byId('mode').onchange=()=>{attempt=0;draw()}
+draw()
 const observations=trial.observations
 function row(id,values){const tr=byId(id).insertRow();for(const v of values)tr.insertCell().textContent=v}
 observations.slice(0,4).forEach((x,i)=>row('cases',[['New payment','Identical duplicate','Tampered bytes','Changed amount, same ID'][i],x.result]))

@@ -31,7 +31,7 @@ flowchart TB
 
 ## Custom sender contract
 
-POST /webhooks/{tenantId} carries X-Timestamp (Unix seconds) and X-Signature (lowercase HMAC-SHA256 hex). Sign the UTF-8 tenant ID, a newline, the timestamp, another newline and the exact original body. The timestamp must be within 300 seconds. JSON must include string id and type fields. Body limit is 128 KiB. The AWS handler decodes base64 when API Gateway indicates it. Duplicate comparisons are byte-for-byte. This custom format does not implement native GitHub or Stripe signatures.
+POST /webhooks/{tenantId} carries X-Timestamp (Unix seconds) and X-Signature (lowercase HMAC-SHA256 hex). Sign the UTF-8 tenant ID, a newline, the timestamp, another newline and the exact original body. The timestamp must be within 300 seconds. JSON must include string id and type fields. Body limit is 128 KiB. The AWS handler decodes base64 when API Gateway indicates it. Duplicate comparisons are byte-for-byte. A separate [GitHub adapter](edge.md) handles signed ping and push payloads. Stripe is outside this implementation.
 
 The cloud tenant configuration uses the following document shape. Tests supply fake SSM parameters. Never put real secrets in project files.
 
@@ -69,7 +69,7 @@ The local workflow provisions nothing. For 1,000 distinct events with two destin
 | Operational excellence | Repeatable offline checks and incident scenarios. Cloud notification delivery is untested. |
 | Security | Signed requests, separate secret scopes and deny-by-default outbound hosts. The private run exercised scoped roles and SecureString retrieval. Rotation and negative role tests remain open. |
 | Reliability | Live selective replay plus simulated transaction rollback, queue repair and lease recovery tests. No regional failover. |
-| Performance efficiency | Independent destination jobs and bounded concurrency. Load test results apply only to SQLite. |
+| Performance efficiency | Independent destination jobs and bounded concurrency. Local throughput and cloud invocation samples cover different execution paths. |
 | Cost optimization | Local simulation, bounded payloads and retention. Live usage costs remain unknown. |
 | Sustainability | Workers avoid sleeping between retries. Evaluate idle scheduling and retention if ever hosted. |
 

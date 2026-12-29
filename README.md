@@ -1,5 +1,7 @@
 # RelayFlow
 
+[Try the interactive demo](https://nityathaker.github.io/RelayFlow/) · [View AWS benchmark samples](docs/cloud-benchmark.json) · [Check CI and Pages deployments](https://github.com/NityaThaker/RelayFlow/actions)
+
 A signed payment arrives while the orders service is offline. Can email still succeed? Can an operator recover orders without sending email twice?
 
 **Live AWS result** · In Mumbai, a synthetic payment produced one successful email attempt and three failed orders attempts. Selective replay recovered orders without repeating email. [See the trial, timings and limits](docs/live-trial.md) or [read the interview walkthrough](docs/interview.md).
@@ -41,7 +43,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe browser_check.py
 ```
 
-The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs sixteen local tests, twelve cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
+The optional last command uses a fresh headless Microsoft Edge profile and regenerates the screenshot. The verifier runs seventeen local tests, fifteen cloud packaging and simulation tests, Python lint and SAM template lint. The synthetic TimeoutError in dispatch logs is intentional.
 
 ## Local architecture
 
@@ -73,7 +75,13 @@ The [trial runner](ops/trial.py) requires the development environment plus the l
 3. Use only synthetic data. The private variant substitutes a deterministic receiver for external HTTPS calls. The completed trial exercised IAM-authenticated Lambda invocation, DynamoDB Streams and SQS. It excludes API Gateway, public webhooks, external DNS, scheduled reconciliation and monitoring alarms.
 4. Cleanup order matters. Remove only the test parameter created by this run, delete the runtime stack and check completion, then have the administrator remove the access stack. Remove the uploaded template object and any empty dedicated bucket after checking for other content. The preflight and sign-in permissions are separate.
 
-Regenerate both artifacts with `python ops/build_lab.py` using the development environment. Tests check drift, resource types, IAM scope and the packaged replay path. The offline verifier does not deploy anything. The [CI workflow](.github/workflows/verify.yml) runs only in public repositories on a standard Linux runner. It has read-only repository access and no AWS sign-in or deployment step.
+Regenerate both artifacts with `python ops/build_lab.py` using the development environment. Tests check drift, resource types, IAM scope and the packaged replay path. The offline verifier does not deploy anything. The [CI workflow](.github/workflows/verify.yml) runs only in public repositories on a standard Linux runner. The verification job has read-only access. After a successful push to main, the Pages job publishes only the standalone HTML report. The workflow has no AWS credentials and cannot deploy AWS infrastructure.
+
+## Deployment and evidence
+
+The [AWS benchmark pipeline](ops/benchmark_aws.py) checks the operator identity, remaining Free plan duration and credits, refuses an existing stack, builds a private test environment from a validated template, sends synthetic signed pushes, checks delivery and requests deletion in a finally block. The pipeline runs locally with temporary credentials. It can consume credits. Check stack and parameter cleanup manually if interrupted.
+
+The [temporary HTTPS test](ops/edge_trial.py) is separate from the portfolio website. See [scope and prerequisites](docs/edge.md). Opening the public demo invokes no AWS services.
 
 ## License
 

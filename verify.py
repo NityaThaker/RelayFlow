@@ -24,6 +24,8 @@ for command in [
         "template.yaml",
         "ops/PrivateLab.json",
         "ops/RelayFlowAccess.json",
+        "ops/EdgeAccess.json",
+        "ops/EdgeLab.json",
         "-r",
         "ap-south-1",
     ],
