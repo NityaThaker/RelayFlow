@@ -74,3 +74,7 @@ The [trial runner](ops/trial.py) requires the development environment plus the l
 4. Cleanup order matters. Remove only the test parameter created by this run, delete the runtime stack and check completion, then have the administrator remove the access stack. Remove the uploaded template object and any empty dedicated bucket after checking for other content. The preflight and sign-in permissions are separate.
 
 Regenerate both artifacts with `python ops/build_lab.py` using the development environment. Tests check drift, resource types, IAM scope and the packaged replay path. The offline verifier does not deploy anything. The [CI workflow](.github/workflows/verify.yml) runs only in public repositories on a standard Linux runner. It has read-only repository access and no AWS sign-in or deployment step.
+
+## License
+
+[MIT](LICENSE) · Copyright 2026 Nitya Thaker
